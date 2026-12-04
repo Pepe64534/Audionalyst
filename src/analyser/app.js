@@ -2,7 +2,7 @@
 (function (AA) {
   'use strict';
   const U = AA.ui, P = AA.panels, $ = U.$, t = (s, v) => AA.t(s, v), L = (s, v) => AA.L(s, v);
-  const DEFAULTS = { curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'both', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
+  const DEFAULTS = { curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'db', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
   const MAX_OWN_PARSE = 768 * 1024 * 1024;
 
   const app = {
@@ -301,7 +301,11 @@
       curRaf = 0;
       const D = app.display, bar = $('curBar');
       bar.hidden = !D.curs.on;
-      if (D.curs.on) $('curVals').innerHTML = P.cursorBar(app.cur && app.cur.channels ? app.cur : null, D, app.settings);
+      if (D.curs.on) {
+        const r = P.cursorRows(app.cur && app.cur.channels ? app.cur : null, D, app.settings);
+        for (const k of ['T', 'Y', 'F']) ['1', '2', 'D', 'X'].forEach((c, i) => { $('cu' + k + c).textContent = r ? r[k][i] : '–'; });
+        $('curVals').textContent = r ? '' : t('Cursor ein: Linien A/B, Y1/Y2 und F1/F2 mit der Maus ziehen. Tasten A und B setzen die Zeit-Cursor an die Mausposition.');
+      }
       if (app.tab === 'cur') renderPane();
       if (app.tab === 'spec') drawSpecPane();
     });
@@ -469,11 +473,12 @@
     $('bZfit').onclick = () => D.fit();
     $('bCurs').onclick = () => toggleCursors();
     // which cursors are shown, and in which unit
+    if (!['db', 'lin', 'pct'].includes(S.cuYU)) S.cuYU = 'db';   // 'both' existed before the table
     const cuSync = () => {
       for (const k of ['T', 'Y', 'F']) {
         D.curs[k.toLowerCase()] = S['cu' + k];
         $('cu' + k).checked = S['cu' + k]; $('cu' + k + 'U').value = S['cu' + k + 'U'];
-        $('cu' + k).closest('.ctog').classList.toggle('off', !S['cu' + k]);
+        $('cuRow' + k).classList.toggle('off', !S['cu' + k]);
       }
     };
     for (const k of ['T', 'Y', 'F']) {

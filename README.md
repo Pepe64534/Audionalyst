@@ -33,7 +33,8 @@ Gedacht für Testzwecke, deshalb liegt der Schwerpunkt auf **genauen Messwerten*
   Stille am Anfang/Ende, geschätzte obere Bandgrenze, MD5-Prüfung bei FLAC.
 - **Messcursor** wie beim Oszilloskop (Knopf „Cursor“ oder Taste C): Zeit A/B mit Δt und 1/Δt, Pegel Y1/Y2 mit ΔdB,
   Frequenz F1/F2 mit Δf; Werte je Kanal im Tab „Cursor“. Tasten A/B setzen die Zeit-Cursor an die Mausposition.
-  Jede Cursor-Art lässt sich einzeln an- und abwählen; Einheiten wählbar (Zeit: s, ms, µs, Samples; Pegel: linear, dBFS, % FS; Frequenz: Hz, kHz).
+  Messwerte als kleine Tabelle über der Ansicht (Zeilen Zeit, Pegel, Frequenz; Spalten 1, 2, Abstand); jede Cursor-Art einzeln an/aus,
+  Einheit je Zeile wählbar (Zeit: s, ms, µs, Samples; Pegel: dBFS, linear, % FS; Frequenz: Hz, kHz).
 - **Spektrum:** gemittelt und Max-Hold über Auswahl, sichtbaren Bereich oder ganze Datei, mit Spitzenliste.
 - **Gegenprüfung:** misst auf Knopfdruck ein zweites Mal mit ffmpeg (`ebur128`, `astats`) und zeigt die Abweichungen.
 - **Themes:** Automatisch, Hell, Dunkel, Studio, Gruvbox, Dracula, Hoher Kontrast.

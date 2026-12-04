@@ -184,15 +184,19 @@
     return U.hz(Math.round(f * Math.pow(10, d)) / Math.pow(10, d));
   }
 
-  function cursorBar(doc, D, settings) {
-    if (!doc || !doc.channels) return `<span>${esc(t('Cursor ein: Linien A/B, Y1/Y2 und F1/F2 mit der Maus ziehen. Tasten A und B setzen die Zeit-Cursor an die Mausposition.'))}</span>`;
-    const v = cursorValues(doc, D), c = D.curs, sr = doc.sr, fmt = settings.timeFmt, it = (k, val, cls) => `<span class="ci ${cls || ''}"><i>${k}</i>${val}</span>`;
-    const tu = settings.cuTU, yu = settings.cuYU, fu = settings.cuFU;
-    let h = '';
-    if (c.t) h += `<span class="cg t">${it('A', fmtTime(v.a / sr, sr, tu, true, fmt))}${it('B', fmtTime(v.b / sr, sr, tu, true, fmt))}${it('Δt', fmtTime(v.dt, sr, tu, false, fmt))}${it('1/Δt', v.freq ? fmtFreq(v.freq, fu === 'khz' && v.freq >= 1000 ? 'khz' : 'hz', v.freq < 100 ? 3 : 1) : '–')}${tu === 'smp' ? '' : it('Δ', U.int(v.ds) + ' ' + t('Samples'))}</span>`;
-    if (c.y) h += `<span class="cg y">${it('Y1', fmtLevel(v.y1, v.y1db, yu, 4))}${it('Y2', fmtLevel(v.y2, v.y2db, yu, 4))}${it('ΔY', fmtDLevel(v.dy, v.dydb, yu, 4))}</span>`;
-    if (c.f) h += `<span class="cg f">${it('F1', fmtFreq(v.f1, fu, 0))}${it('F2', fmtFreq(v.f2, fu, 0))}${it('Δf', fmtFreq(v.dfHz, fu === 'auto' ? 'hz' : fu, 0) + (v.oct != null ? ' · ' + U.num(v.oct, 2) + ' ' + t('Okt.') : ''))}</span>`;
-    return h || `<span>${esc(t('Alle Cursor abgewählt. Oben Zeit, Pegel oder Frequenz anhaken.'))}</span>`;
+  /** Cursor table above the view: per row [value 1, value 2, difference, extra]. null without a file. */
+  function cursorRows(doc, D, settings) {
+    if (!doc || !doc.channels) return null;
+    const v = cursorValues(doc, D), sr = doc.sr, fmt = settings.timeFmt, tu = settings.cuTU, yu = settings.cuYU, fu = settings.cuFU;
+    const fInv = v.freq ? fmtFreq(v.freq, fu === 'khz' && v.freq >= 1000 ? 'khz' : 'hz', v.freq < 100 ? 3 : 1) : '–';
+    const lv = (x, xdb) => fmtLevel(x, xdb, yu, 4);
+    return {
+      T: [fmtTime(v.a / sr, sr, tu, true, fmt), fmtTime(v.b / sr, sr, tu, true, fmt), fmtTime(v.dt, sr, tu, false, fmt),
+        '1/Δt ' + fInv + (tu === 'smp' ? '' : ' · ' + U.int(v.ds) + ' ' + t('Samples'))],
+      Y: [lv(v.y1, v.y1db), lv(v.y2, v.y2db), fmtDLevel(v.dy, v.dydb, yu, 4),
+        yu === 'db' ? t('linear') + ' ' + U.num(v.y1, 4) + ' / ' + U.num(v.y2, 4) : U.db(v.y1db, 2) + ' / ' + U.db(v.y2db, 2) + ' dBFS'],
+      F: [fmtFreq(v.f1, fu, 0), fmtFreq(v.f2, fu, 0), fmtFreq(v.dfHz, fu === 'auto' ? 'hz' : fu, 0), v.oct != null ? U.num(v.oct, 2) + ' ' + t('Oktaven') : '–'],
+    };
   }
 
   function cursorHtml(doc, D, settings) {
@@ -508,5 +512,5 @@
     return res;
   }
 
-  AA.panels = { cursorBar, cursorHtml, infoHtml, measHtml, drawLoudChart, reportText, specHtml, specState, computeSpec, findPeaks, drawSpec, ffHtml, parseFfCheck, LOSSLESS };
+  AA.panels = { cursorRows, cursorHtml, infoHtml, measHtml, drawLoudChart, reportText, specHtml, specState, computeSpec, findPeaks, drawSpec, ffHtml, parseFfCheck, LOSSLESS };
 })(globalThis.AA = globalThis.AA || {});

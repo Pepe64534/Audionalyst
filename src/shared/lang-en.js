@@ -179,5 +179,6 @@
     'Datei und Ton': 'File and audio', 'Ton-Codec': 'Audio codec', 'Ton auf': 'Tone on', 'Qualität': 'Quality', 'Länge': 'Length', '3 bis 1800 s': '3 to 1800 s',
     'Blitz': 'Flash', 'alle': 'every', 'für': 'for', 'bei': 'at', 'Spitze': 'peak', 'Versatz': 'Offset', '0 = synchron · positiv = Ton später': '0 = in sync · positive = audio later',
     'Extras': 'Extras', 'Hintergrund': 'Background', 'Art': 'Type', 'Erzeugen und prüfen': 'Generate and check', '2160p (langsam)': '2160p (slow)',
+    'Einheit': 'Unit', 'Abstand Δ': 'Difference Δ', 'zusätzlich': 'additional',
   };
 })(globalThis.AA = globalThis.AA || {});

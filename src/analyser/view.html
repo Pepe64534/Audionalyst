@@ -46,14 +46,17 @@
         <label><span data-t>Farben</span> <select id="specMap"><option value="inferno">Inferno</option><option value="magma">Magma</option><option value="viridis">Viridis</option><option value="spectrum" data-t>Spektral</option><option value="gray" data-t>Grau</option></select></label>
         </span>
         <div class="curbar" id="curBar" hidden>
-          <div class="curctl" id="curCtl">
-            <span class="ctog t"><label><input type="checkbox" id="cuT" checked> <i>A/B</i><span data-t>Zeit</span></label>
-              <select id="cuTU" data-t-aria="Einheit Zeit"><option value="auto" data-t>automatisch</option><option value="s">s</option><option value="ms">ms</option><option value="us">µs</option><option value="smp">Samples</option></select></span>
-            <span class="ctog y"><label><input type="checkbox" id="cuY" checked> <i>Y1/Y2</i><span data-t>Pegel</span></label>
-              <select id="cuYU" data-t-aria="Einheit Pegel"><option value="both" data-t>linear + dBFS</option><option value="lin" data-t>linear</option><option value="db">dBFS</option><option value="pct" data-t>% FS</option></select></span>
-            <span class="ctog f"><label><input type="checkbox" id="cuF" checked> <i>F1/F2</i><span data-t>Frequenz</span></label>
-              <select id="cuFU" data-t-aria="Einheit Frequenz"><option value="auto" data-t>automatisch</option><option value="hz">Hz</option><option value="khz">kHz</option></select></span>
-          </div>
+          <table class="curtab">
+            <thead><tr><th data-t>Cursor</th><th data-t>Einheit</th><th>1</th><th>2</th><th data-t>Abstand Δ</th><th data-t>zusätzlich</th></tr></thead>
+            <tbody>
+            <tr class="ctog t" id="cuRowT"><td class="cn"><label><input type="checkbox" id="cuT" checked> <i>A/B</i> <span data-t>Zeit</span></label></td>
+              <td class="cu"><select id="cuTU" data-t-aria="Einheit Zeit"><option value="auto" data-t>automatisch</option><option value="s">s</option><option value="ms">ms</option><option value="us">µs</option><option value="smp">Samples</option></select></td><td id="cuT1"></td><td id="cuT2"></td><td class="cd" id="cuTD"></td><td class="cx" id="cuTX"></td></tr>
+            <tr class="ctog y" id="cuRowY"><td class="cn"><label><input type="checkbox" id="cuY" checked> <i>Y1/Y2</i> <span data-t>Pegel</span></label></td>
+              <td class="cu"><select id="cuYU" data-t-aria="Einheit Pegel"><option value="db">dBFS</option><option value="lin" data-t>linear</option><option value="pct" data-t>% FS</option></select></td><td id="cuY1"></td><td id="cuY2"></td><td class="cd" id="cuYD"></td><td class="cx" id="cuYX"></td></tr>
+            <tr class="ctog f" id="cuRowF"><td class="cn"><label><input type="checkbox" id="cuF" checked> <i>F1/F2</i> <span data-t>Frequenz</span></label></td>
+              <td class="cu"><select id="cuFU" data-t-aria="Einheit Frequenz"><option value="auto" data-t>automatisch</option><option value="hz">Hz</option><option value="khz">kHz</option></select></td><td id="cuF1"></td><td id="cuF2"></td><td class="cd" id="cuFD"></td><td class="cx" id="cuFX"></td></tr>
+            </tbody>
+          </table>
           <div class="curvals" id="curVals"></div>
         </div>
       </div>
