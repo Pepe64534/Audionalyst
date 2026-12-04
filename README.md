@@ -31,6 +31,8 @@ Gedacht für Testzwecke, deshalb liegt der Schwerpunkt auf **genauen Messwerten*
   plus genauere Feinsuche, RMS, Crest-Faktor, DC-Offset, Clipping, Overs, genutzte Bits,
   Lautheit nach BS.1770-4 / EBU R128 (integriert, Momentary, Short-term, LRA), Stereo-Korrelation,
   Stille am Anfang/Ende, geschätzte obere Bandgrenze, MD5-Prüfung bei FLAC.
+- **Messcursor** wie beim Oszilloskop (Knopf „Cursor“ oder Taste C): Zeit A/B mit Δt und 1/Δt, Pegel Y1/Y2 mit ΔdB,
+  Frequenz F1/F2 mit Δf; Werte je Kanal im Tab „Cursor“. Tasten A/B setzen die Zeit-Cursor an die Mausposition.
 - **Spektrum:** gemittelt und Max-Hold über Auswahl, sichtbaren Bereich oder ganze Datei, mit Spitzenliste.
 - **Gegenprüfung:** misst auf Knopfdruck ein zweites Mal mit ffmpeg (`ebur128`, `astats`) und zeigt die Abweichungen.
 - **Themes:** Automatisch, Hell, Dunkel, Studio, Gruvbox, Dracula, Hoher Kontrast.
@@ -65,6 +67,8 @@ Danach gibt es zwei Versionen:
 | + / − | zoomen |
 | ← / → | verschieben |
 | L | Schleife ein/aus |
+| C | Messcursor ein/aus |
+| A / B | Zeit-Cursor A bzw. B an die Mausposition |
 | 1 / 2 / 3 | Wellenform / Beides / Spektrogramm |
 | Pos1 / Ende | Anfang / Ende |
 
@@ -87,6 +91,11 @@ test/            Vergleichstests gegen ein lokal installiertes ffmpeg
 
 In `src/shared/themes.js` ein Objekt an die Liste `THEMES` anhängen (Name auf Deutsch und Englisch,
 hell oder dunkel, und alle Farben aus `KEYS`). Es erscheint dann automatisch in der Auswahl aller Werkzeuge.
+
+### Logo
+
+Das Logo (`src/shared/logo.js`) wird aus den Theme-Farben gezeichnet und passt sich so jedem Theme an,
+auch das Symbol im Browser-Tab.
 
 ### Texte und Sprachen
 

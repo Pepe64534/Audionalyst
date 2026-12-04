@@ -52,6 +52,7 @@
 
   function applyTheme() {
     AA.themes.apply(AA.prefs.get('theme'));
+    AA.logo.favicon();
     for (const id in inited) tools[id].onTheme && tools[id].onTheme();
   }
   function applyLang() {
@@ -95,6 +96,7 @@
     AA.i18n.set(AA.prefs.get('lang'));
     AA.themes.apply(AA.prefs.get('theme'));
     AA.i18n.apply(document);
+    $('suiteLogo').innerHTML = AA.logo.svg(30); AA.logo.favicon();
     fillSelects(); renderHome();
 
     $('suiteTheme').onchange = (e) => { AA.prefs.set('theme', e.target.value); applyTheme(); };

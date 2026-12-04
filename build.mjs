@@ -6,7 +6,7 @@ const src = (p) => fs.readFileSync(path.join('src', p), 'utf8');
 
 // Order matters: shared first (language, themes, prefs, helpers), then parsers/engine, then the shell, then the tools.
 const MAIN = [
-  'shared/lang-en.js', 'shared/i18n.js', 'shared/themes.js', 'shared/prefs.js', 'shared/assets.js', 'shared/ui.js',
+  'shared/lang-en.js', 'shared/i18n.js', 'shared/themes.js', 'shared/prefs.js', 'shared/assets.js', 'shared/ui.js', 'shared/logo.js',
   'core/bytes.js', 'core/fft.js', 'core/pcm.js',
   'parsers/id3.js', 'parsers/riff.js', 'parsers/mpeg.js', 'parsers/xiph.js', 'parsers/mp4.js', 'parsers/index.js',
   'analysis/measure.js', 'engine/ffmpeg.js',
