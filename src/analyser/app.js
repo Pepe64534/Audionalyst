@@ -2,7 +2,7 @@
 (function (AA) {
   'use strict';
   const U = AA.ui, P = AA.panels, $ = U.$, t = (s, v) => AA.t(s, v), L = (s, v) => AA.L(s, v);
-  const DEFAULTS = { curs: false, clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
+  const DEFAULTS = { curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'both', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
   const MAX_OWN_PARSE = 768 * 1024 * 1024;
 
   const app = {
@@ -301,7 +301,7 @@
       curRaf = 0;
       const D = app.display, bar = $('curBar');
       bar.hidden = !D.curs.on;
-      if (D.curs.on) bar.innerHTML = P.cursorBar(app.cur && app.cur.channels ? app.cur : null, D, app.settings);
+      if (D.curs.on) $('curVals').innerHTML = P.cursorBar(app.cur && app.cur.channels ? app.cur : null, D, app.settings);
       if (app.tab === 'cur') renderPane();
       if (app.tab === 'spec') drawSpecPane();
     });
@@ -468,6 +468,19 @@
     $('bZout').onclick = () => D.zoomAt(2, AA.Display.GUT + D.contentW() / 2);
     $('bZfit').onclick = () => D.fit();
     $('bCurs').onclick = () => toggleCursors();
+    // which cursors are shown, and in which unit
+    const cuSync = () => {
+      for (const k of ['T', 'Y', 'F']) {
+        D.curs[k.toLowerCase()] = S['cu' + k];
+        $('cu' + k).checked = S['cu' + k]; $('cu' + k + 'U').value = S['cu' + k + 'U'];
+        $('cu' + k).closest('.ctog').classList.toggle('off', !S['cu' + k]);
+      }
+    };
+    for (const k of ['T', 'Y', 'F']) {
+      $('cu' + k).onchange = (e) => { S['cu' + k] = e.target.checked; cuSync(); save(); D.invalidate('ov'); updateCursors(); };
+      $('cu' + k + 'U').onchange = (e) => { S['cu' + k + 'U'] = e.target.value; save(); updateCursors(); };
+    }
+    cuSync();
     if (S.curs) toggleCursors(true);
     $('bZsel').onclick = () => { if (D.sel) D.zoomTo(D.sel.a, D.sel.b); };
     $('vol').oninput = (e) => app.player.setVolume(+e.target.value);

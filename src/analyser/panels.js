@@ -156,35 +156,66 @@
     };
   }
 
+  /* Units chosen in the cursor bar (settings.cuTU / cuYU / cuFU). */
+  function fmtTime(sec, sr, unit, abs, timeFmt) {
+    if (unit === 's') return U.num(sec, 6) + ' s';
+    if (unit === 'ms') return U.num(sec * 1e3, 3) + ' ms';
+    if (unit === 'us') return U.num(sec * 1e6, 1) + ' µs';
+    if (unit === 'smp') return U.int(Math.round(sec * sr)) + ' ' + t('Samples');
+    if (abs) return U.time(sec, timeFmt, sr, 6);
+    const a = Math.abs(sec);
+    return a >= 1 ? U.num(sec, 6) + ' s' : a >= 1e-3 ? U.num(sec * 1e3, 3) + ' ms' : U.num(sec * 1e6, 1) + ' µs';
+  }
+  function fmtLevel(v, vdb, unit, d) {
+    if (unit === 'lin') return U.num(v, d);
+    if (unit === 'db') return U.db(vdb, 2) + ' dBFS';
+    if (unit === 'pct') return U.num(v * 100, 2) + ' %';
+    return U.num(v, d) + ' (' + U.db(vdb, 2) + ' dBFS)';
+  }
+  function fmtDLevel(dv, ddb, unit, d) {
+    if (unit === 'lin') return U.num(dv, d);
+    if (unit === 'db') return U.db(ddb, 2) + ' dB';
+    if (unit === 'pct') return U.num(dv * 100, 2) + ' %';
+    return U.num(dv, d) + ' · ' + U.db(ddb, 2) + ' dB';
+  }
+  function fmtFreq(f, unit, d) {
+    if (unit === 'hz') return U.num(f, d) + ' Hz';
+    if (unit === 'khz') return U.num(f / 1000, d + 3) + ' kHz';
+    return U.hz(Math.round(f * Math.pow(10, d)) / Math.pow(10, d));
+  }
+
   function cursorBar(doc, D, settings) {
     if (!doc || !doc.channels) return `<span>${esc(t('Cursor ein: Linien A/B, Y1/Y2 und F1/F2 mit der Maus ziehen. Tasten A und B setzen die Zeit-Cursor an die Mausposition.'))}</span>`;
-    const v = cursorValues(doc, D), sr = doc.sr, fmt = settings.timeFmt, it = (k, val, cls) => `<span class="ci ${cls || ''}"><i>${k}</i>${val}</span>`;
-    return `<span class="cg t">${it('A', U.time(v.a / sr, fmt, sr, 6))}${it('B', U.time(v.b / sr, fmt, sr, 6))}${it('Δt', U.num(v.dt * 1000, 3) + ' ms')}${it('1/Δt', v.freq ? U.num(v.freq, v.freq < 100 ? 3 : 1) + ' Hz' : '–')}${it('Δ', U.int(v.ds) + ' ' + t('Samples'))}</span>`
-      + `<span class="cg y">${it('Y1', U.num(v.y1, 4) + ' (' + U.db(v.y1db, 2) + ' dBFS)')}${it('Y2', U.num(v.y2, 4) + ' (' + U.db(v.y2db, 2) + ' dBFS)')}${it('ΔY', U.num(v.dy, 4) + ' · ' + U.db(v.dydb, 2) + ' dB')}</span>`
-      + `<span class="cg f">${it('F1', U.hz(Math.round(v.f1)))}${it('F2', U.hz(Math.round(v.f2)))}${it('Δf', U.num(v.dfHz, 0) + ' Hz' + (v.oct != null ? ' · ' + U.num(v.oct, 2) + ' ' + t('Okt.') : ''))}</span>`;
+    const v = cursorValues(doc, D), c = D.curs, sr = doc.sr, fmt = settings.timeFmt, it = (k, val, cls) => `<span class="ci ${cls || ''}"><i>${k}</i>${val}</span>`;
+    const tu = settings.cuTU, yu = settings.cuYU, fu = settings.cuFU;
+    let h = '';
+    if (c.t) h += `<span class="cg t">${it('A', fmtTime(v.a / sr, sr, tu, true, fmt))}${it('B', fmtTime(v.b / sr, sr, tu, true, fmt))}${it('Δt', fmtTime(v.dt, sr, tu, false, fmt))}${it('1/Δt', v.freq ? fmtFreq(v.freq, fu === 'khz' && v.freq >= 1000 ? 'khz' : 'hz', v.freq < 100 ? 3 : 1) : '–')}${tu === 'smp' ? '' : it('Δ', U.int(v.ds) + ' ' + t('Samples'))}</span>`;
+    if (c.y) h += `<span class="cg y">${it('Y1', fmtLevel(v.y1, v.y1db, yu, 4))}${it('Y2', fmtLevel(v.y2, v.y2db, yu, 4))}${it('ΔY', fmtDLevel(v.dy, v.dydb, yu, 4))}</span>`;
+    if (c.f) h += `<span class="cg f">${it('F1', fmtFreq(v.f1, fu, 0))}${it('F2', fmtFreq(v.f2, fu, 0))}${it('Δf', fmtFreq(v.dfHz, fu === 'auto' ? 'hz' : fu, 0) + (v.oct != null ? ' · ' + U.num(v.oct, 2) + ' ' + t('Okt.') : ''))}</span>`;
+    return h || `<span>${esc(t('Alle Cursor abgewählt. Oben Zeit, Pegel oder Frequenz anhaken.'))}</span>`;
   }
 
   function cursorHtml(doc, D, settings) {
     if (!doc || !doc.channels) return `<p class="note">${esc(t('Noch keine Datei geöffnet.'))}</p>`;
     let h = '';
     if (!D.curs.on) h += `<p class="note">${esc(t('Die Cursor sind ausgeschaltet. Einschalten mit dem Cursor-Knopf oben oder Taste C.'))}</p>`;
-    const v = cursorValues(doc, D), sr = doc.sr, fmt = settings.timeFmt, names = AA.shortNames(doc.chNames, doc.channels.length);
-    h += `<h3>${esc(t('Zeit (A / B)'))}</h3>` + kv([
-      ['Cursor A', U.time(v.a / sr, fmt, sr, 6) + ' · ' + U.int(v.a) + ' ' + t('Samples')],
-      ['Cursor B', U.time(v.b / sr, fmt, sr, 6) + ' · ' + U.int(v.b) + ' ' + t('Samples')],
-      ['Abstand Δt', U.num(v.dt, 6) + ' s (' + U.num(v.dt * 1000, 3) + ' ms)'],
+    const v = cursorValues(doc, D), c = D.curs, sr = doc.sr, fmt = settings.timeFmt, names = AA.shortNames(doc.chNames, doc.channels.length);
+    const tu = settings.cuTU, yu = settings.cuYU, fu = settings.cuFU;
+    if (c.t) h += `<h3>${esc(t('Zeit (A / B)'))}</h3>` + kv([
+      ['Cursor A', fmtTime(v.a / sr, sr, tu, true, fmt) + (tu === 'smp' ? '' : ' · ' + U.int(v.a) + ' ' + t('Samples'))],
+      ['Cursor B', fmtTime(v.b / sr, sr, tu, true, fmt) + (tu === 'smp' ? '' : ' · ' + U.int(v.b) + ' ' + t('Samples'))],
+      ['Abstand Δt', fmtTime(v.dt, sr, tu, false, fmt)],
       ['Abstand in Samples', U.int(v.ds)],
-      ['Frequenz 1/Δt', v.freq ? U.num(v.freq, 3) + ' Hz' : '–'],
+      ['Frequenz 1/Δt', v.freq ? fmtFreq(v.freq, fu === 'khz' && v.freq >= 1000 ? 'khz' : 'hz', 3) : '–'],
     ]);
-    h += `<h3>${esc(t('Pegel (Y1 / Y2)'))}</h3>` + kv([
-      ['Y1', U.num(v.y1, 5) + ' (' + U.db(v.y1db, 2) + ' dBFS)'],
-      ['Y2', U.num(v.y2, 5) + ' (' + U.db(v.y2db, 2) + ' dBFS)'],
-      ['Abstand ΔY', U.num(v.dy, 5)],
-      ['Pegelunterschied', U.db(v.dydb, 2) + ' dB'],
+    if (c.y) h += `<h3>${esc(t('Pegel (Y1 / Y2)'))}</h3>` + kv([
+      ['Y1', fmtLevel(v.y1, v.y1db, yu, 5)],
+      ['Y2', fmtLevel(v.y2, v.y2db, yu, 5)],
+      ['Abstand ΔY', fmtDLevel(v.dy, v.dydb, yu, 5)],
     ]);
-    h += `<h3>${esc(t('Frequenz (F1 / F2)'))}</h3>` + kv([
-      ['F1', U.hz(Math.round(v.f1 * 10) / 10)], ['F2', U.hz(Math.round(v.f2 * 10) / 10)],
-      ['Abstand Δf', U.num(v.dfHz, 1) + ' Hz'],
+    if (c.f) h += `<h3>${esc(t('Frequenz (F1 / F2)'))}</h3>` + kv([
+      ['F1', fmtFreq(v.f1, fu, 1)], ['F2', fmtFreq(v.f2, fu, 1)],
+      ['Abstand Δf', fmtFreq(v.dfHz, fu === 'auto' ? 'hz' : fu, 1)],
       ['Verhältnis', v.oct != null ? U.num(v.f2 / v.f1, 3) + ' (' + U.num(v.oct, 3) + ' ' + t('Oktaven') + ')' : '–'],
     ]);
     h += `<h3>${esc(t('Werte je Kanal'))}</h3><div class="mwrap"><table class="m"><tr><th></th>${names.map(n => `<th>${esc(n)}</th>`).join('')}</tr>`
@@ -391,7 +422,7 @@
     };
     if (s.mode !== 'avg') line(sp.max, U.cssVar('--accent'), false);
     if (s.mode !== 'max') { line(sp.avg, U.cssVar('--wave'), true); line(sp.avg, U.cssVar('--wave'), false); }
-    if (curs && curs.on) { // frequency cursors F1/F2 with the average level at each
+    if (curs && curs.on && curs.f) { // frequency cursors F1/F2 with the average level at each
       ctx.save(); ctx.font = '600 10.5px ' + U.cssVar('--mono'); ctx.textBaseline = 'middle';
       const col = U.cssVar('--good');
       [['F1', curs.f1, 0], ['F2', curs.f2, 1]].forEach(([n, f, i]) => {

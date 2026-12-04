@@ -15,7 +15,7 @@
       this.spec = { size: 2048, window: 'blackmanharris', scale: 'lin', range: 120, map: 'inferno' };
       this.sel = null; this.cursor = 0; this.playhead = null; this.hover = null;
       // measuring cursors like on a scope: time A/B, level Y1/Y2 (linear amplitude), frequency F1/F2 (Hz)
-      this.curs = { on: false, a: 0, b: 0, y1: 0.5, y2: -0.5, f1: 1000, f2: 10000 };
+      this.curs = { on: false, t: true, y: true, f: true, a: 0, b: 0, y1: 0.5, y2: -0.5, f1: 1000, f2: 10000 };
       this.specCache = new Map(); this.specGen = 0; this.specTimer = 0;
       this.overviewCache = null;
       this.raf = 0; this.dirty = { main: true, ov: true };
@@ -374,6 +374,7 @@
       // horizontal: level cursors in waveform lanes, frequency cursors in spectrogram lanes
       ctx.setLineDash([5, 3]); ctx.lineWidth = 1;
       for (const ln of lanes) {
+        if (ln.type === 'wave' ? !c.y : !c.f) continue;
         const items = ln.type === 'wave' ? [['Y1', this.ampToY(c.y1, ln)], ['Y2', this.ampToY(c.y2, ln)]] : [['F1', this.freqToY(c.f1, ln)], ['F2', this.freqToY(c.f2, ln)]];
         const col = ln.type === 'wave' ? colY : colF;
         items.forEach(([name, y0], i) => {
@@ -386,7 +387,7 @@
       }
       ctx.setLineDash([]);
       // vertical: time cursors A and B
-      for (const [name, smp] of [['A', c.a], ['B', c.b]]) {
+      for (const [name, smp] of c.t ? [['A', c.a], ['B', c.b]] : []) {
         const x = this.sampleToX(smp);
         if (x < GUT || x > w) continue;
         ctx.fillStyle = colT; ctx.fillRect(Math.round(x), 0, 1, h);
@@ -399,8 +400,9 @@
     hitCursor(p) {
       const c = this.curs; if (!c.on || !this.doc || p.x < GUT) return null;
       const da = Math.abs(this.sampleToX(c.a) - p.x), db = Math.abs(this.sampleToX(c.b) - p.x);
-      if (Math.min(da, db) <= 5) return { k: db < da ? 'b' : 'a' };
+      if (c.t && Math.min(da, db) <= 5) return { k: db < da ? 'b' : 'a' };
       const ln = this.laneAt(p.y); if (!ln) return null;
+      if (ln.type === 'wave' ? !c.y : !c.f) return null;
       if (ln.type === 'wave') { for (const k of ['y1', 'y2']) if (Math.abs(this.ampToY(c[k], ln) - p.y) <= 5) return { k, ln }; }
       else for (const k of ['f1', 'f2']) if (Math.abs(this.freqToY(c[k], ln) - p.y) <= 5) return { k, ln };
       return null;

@@ -171,5 +171,9 @@
     'Prüfbericht': 'Test report',
     'Nach dem Erzeugen wird die Datei hier vollständig geprüft: Streams, jedes Bild, jeder Ton, Versatz auf das Sample genau.': 'After generating, the file is fully checked here: streams, every frame, every tone, offset to the exact sample.',
     'Encoder neu gestartet': 'Encoder restarted',
+    // ---- analyser: cursor choice and units ----
+    'Zeit': 'Time', 'automatisch': 'automatic', 'linear + dBFS': 'linear + dBFS', '% FS': '% FS',
+    'Einheit Zeit': 'Time unit', 'Einheit Pegel': 'Level unit', 'Einheit Frequenz': 'Frequency unit',
+    'Alle Cursor abgewählt. Oben Zeit, Pegel oder Frequenz anhaken.': 'All cursors deselected. Tick time, level or frequency above.',
   };
 })(globalThis.AA = globalThis.AA || {});

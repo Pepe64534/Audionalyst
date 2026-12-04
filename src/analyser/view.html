@@ -45,7 +45,17 @@
         <label><span data-t>Bereich</span> <select id="specRange"><option value="80">80 dB</option><option value="100">100 dB</option><option value="120" selected>120 dB</option><option value="140">140 dB</option><option value="160">160 dB</option></select></label>
         <label><span data-t>Farben</span> <select id="specMap"><option value="inferno">Inferno</option><option value="magma">Magma</option><option value="viridis">Viridis</option><option value="spectrum" data-t>Spektral</option><option value="gray" data-t>Grau</option></select></label>
         </span>
-        <div class="curbar" id="curBar" hidden></div>
+        <div class="curbar" id="curBar" hidden>
+          <div class="curctl" id="curCtl">
+            <span class="ctog t"><label><input type="checkbox" id="cuT" checked> <i>A/B</i><span data-t>Zeit</span></label>
+              <select id="cuTU" data-t-aria="Einheit Zeit"><option value="auto" data-t>automatisch</option><option value="s">s</option><option value="ms">ms</option><option value="us">µs</option><option value="smp">Samples</option></select></span>
+            <span class="ctog y"><label><input type="checkbox" id="cuY" checked> <i>Y1/Y2</i><span data-t>Pegel</span></label>
+              <select id="cuYU" data-t-aria="Einheit Pegel"><option value="both" data-t>linear + dBFS</option><option value="lin" data-t>linear</option><option value="db">dBFS</option><option value="pct" data-t>% FS</option></select></span>
+            <span class="ctog f"><label><input type="checkbox" id="cuF" checked> <i>F1/F2</i><span data-t>Frequenz</span></label>
+              <select id="cuFU" data-t-aria="Einheit Frequenz"><option value="auto" data-t>automatisch</option><option value="hz">Hz</option><option value="khz">kHz</option></select></span>
+          </div>
+          <div class="curvals" id="curVals"></div>
+        </div>
       </div>
       <div class="overview" id="overview"><canvas id="cvOverview"></canvas></div>
       <div class="stage" id="stage">

@@ -39,7 +39,16 @@
 .curbar .cg{display:inline-flex;gap:12px;flex-wrap:wrap}
 .curbar .ci i{font-style:normal;font-weight:600;margin-right:5px;padding:0 4px;border-radius:3px;color:var(--bg)}
 .curbar .t .ci i{background:var(--focus)}.curbar .y .ci i{background:var(--warn)}.curbar .f .ci i{background:var(--good)}
-.curbar>span:not(.cg){color:var(--ink2);font-family:var(--font)}
+.curvals{display:flex;flex-wrap:wrap;gap:4px 16px;flex-basis:100%}
+.curvals>span:not(.cg){color:var(--ink2);font-family:var(--font)}
+.curctl{display:flex;flex-wrap:wrap;gap:4px 14px;flex-basis:100%;font-family:var(--font)}
+.ctog{display:inline-flex;align-items:center;gap:6px}
+.ctog label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.ctog input{margin:0;accent-color:var(--wave)}
+.ctog i{font:600 11px/1.5 var(--mono);font-style:normal;padding:0 4px;border-radius:3px;color:var(--bg)}
+.ctog.t i{background:var(--focus)}.ctog.y i{background:var(--warn)}.ctog.f i{background:var(--good)}
+.ctog select{height:24px;font-size:12px;padding:0 4px}
+.ctog.off select{opacity:.45}
 .specCtl[hidden]{display:none}
 .vbar label{display:inline-flex;align-items:center;gap:5px;color:var(--ink2)}
 .overview{height:46px;position:relative;border-bottom:1px solid var(--line);background:var(--lane2);cursor:pointer}
@@ -48,7 +57,8 @@
 .stage .ov{cursor:text}
 .ruler{height:28px;position:relative;border-top:1px solid var(--line);background:var(--panel2)}
 .ruler canvas{position:absolute;inset:0;width:100%;height:100%}
-.status{display:flex;gap:18px;padding:4px 12px;font:12px/1.6 var(--mono);color:var(--ink2);background:var(--bar);border-top:1px solid var(--line);white-space:nowrap;overflow:hidden}
+.status{display:flex;flex-wrap:wrap;gap:0 18px;padding:4px 12px;font:12px/1.6 var(--mono);color:var(--ink2);background:var(--bar);border-top:1px solid var(--line)}
+.status>span{flex:none;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .status b{color:var(--ink);font-weight:500}
 
 /* ---- empty state ---- */
