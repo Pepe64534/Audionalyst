@@ -1,0 +1,487 @@
+/* Signal display: overview strip, waveform + spectrogram lanes, overlay (cursor, selection, playhead), time ruler. */
+(function (AA) {
+  'use strict';
+  const U = AA.ui;
+  const GUT = 56; // left gutter for scales
+  const CH_NAMES = { 1: ['M'], 2: ['L', 'R'] };
+
+  class Display {
+    constructor(app) {
+      this.app = app;
+      this.cvMain = U.$('cvMain'); this.cvOv = U.$('cvOv'); this.cvRuler = U.$('cvRuler'); this.cvOverview = U.$('cvOverview');
+      this.doc = null;
+      this.start = 0; this.spp = 1; this.mode = 'both';
+      this.amp = 'lin'; this.gain = 1;
+      this.spec = { size: 2048, window: 'blackmanharris', scale: 'lin', range: 120, map: 'inferno' };
+      this.sel = null; this.cursor = 0; this.playhead = null; this.hover = null;
+      this.specCache = new Map(); this.specGen = 0; this.specTimer = 0;
+      this.overviewCache = null;
+      this.raf = 0; this.dirty = { main: true, ov: true };
+      this._bind();
+      const ro = new ResizeObserver(() => { this.overviewCache = null; this.specCache.clear(); this.invalidate(); });
+      ro.observe(U.$('stage')); this.ro = ro;
+    }
+
+    /* ---------- document ---------- */
+    setDoc(doc) {
+      this.doc = doc; this.sel = null; this.cursor = 0; this.playhead = null; this.hover = null;
+      this.specCache.clear(); this.overviewCache = null;
+      if (doc) this.fit();
+      this.invalidate();
+    }
+    get names() {
+      const d = this.doc; if (!d) return [];
+      if (d.chNames && d.chNames.length === d.channels.length) return d.chNames;
+      return CH_NAMES[d.channels.length] || d.channels.map((_, i) => String(i + 1));
+    }
+    contentW() { return Math.max(10, this.cvMain.getBoundingClientRect().width - GUT); }
+    fit() { if (!this.doc) return; this.spp = this.doc.length / this.contentW(); this.start = 0; this.invalidate(); }
+    clampView() {
+      const d = this.doc; if (!d) return;
+      const w = this.contentW();
+      const maxSpp = Math.max(d.length / w, 1 / 64);
+      this.spp = Math.min(Math.max(this.spp, 1 / 64), maxSpp * 1.0001);
+      const maxStart = Math.max(0, d.length - w * this.spp);
+      this.start = Math.min(Math.max(this.start, 0), maxStart);
+    }
+    zoomAt(factor, x) {
+      if (!this.doc) return;
+      const s = this.xToSample(x);
+      this.spp *= factor; this.clampView();
+      this.start = s - (x - GUT) * this.spp; this.clampView(); this.invalidate();
+    }
+    zoomTo(a, b) {
+      if (!this.doc || b <= a) return;
+      const w = this.contentW(), pad = (b - a) * 0.02;
+      this.spp = (b - a + 2 * pad) / w; this.start = a - pad; this.clampView(); this.invalidate();
+    }
+    scrollBy(px) { this.start += px * this.spp; this.clampView(); this.invalidate(); }
+    centerOn(s) { this.start = s - this.contentW() * this.spp / 2; this.clampView(); this.invalidate(); }
+    xToSample(x) { return this.start + (x - GUT) * this.spp; }
+    sampleToX(s) { return GUT + (s - this.start) / this.spp; }
+
+    /* ---------- layout ---------- */
+    lanes(h) {
+      const n = this.doc ? this.doc.channels.length : 2, out = [];
+      const mode = this.mode;
+      const waveH = mode === 'wave' ? h / n : mode === 'spec' ? 0 : (h * 0.42) / n;
+      const specH = mode === 'spec' ? h / n : mode === 'wave' ? 0 : (h * 0.58) / n;
+      let y = 0;
+      if (waveH) for (let c = 0; c < n; c++) { out.push({ type: 'wave', ch: c, y: Math.round(y), h: Math.round(y + waveH) - Math.round(y) }); y += waveH; }
+      if (specH) for (let c = 0; c < n; c++) { out.push({ type: 'spec', ch: c, y: Math.round(y), h: Math.round(y + specH) - Math.round(y) }); y += specH; }
+      return out;
+    }
+
+    /* ---------- rendering ---------- */
+    invalidate(what) {
+      if (!what || what === 'main') this.dirty.main = true;
+      this.dirty.ov = true;
+      if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
+    }
+    draw() {
+      if (this.dirty.main) { this.drawMain(); this.drawRuler(); this.drawOverview(); this.app.onViewChanged && this.app.onViewChanged(); }
+      this.drawOverlay();
+      this.dirty.main = false; this.dirty.ov = false;
+    }
+
+    drawMain() {
+      const { ctx, w, h } = U.fitCanvas(this.cvMain);
+      const css = { lane: U.cssVar('--lane'), lane2: U.cssVar('--lane2'), grid: U.cssVar('--grid'), zero: U.cssVar('--zero'), wave: U.cssVar('--wave'), wave2: U.cssVar('--wave2'), ink2: U.cssVar('--ink2'), line: U.cssVar('--line'), panel2: U.cssVar('--panel2'), bad: U.cssVar('--bad'), ink: U.cssVar('--ink') };
+      ctx.fillStyle = css.lane; ctx.fillRect(0, 0, w, h);
+      if (!this.doc) return;
+      this.clampView();
+      const lanes = this.lanes(h);
+      this._lanes = lanes;
+      ctx.font = '11px ' + U.cssVar('--mono');
+      for (const ln of lanes) {
+        if (ln.type === 'wave') this.drawWave(ctx, ln, w, css); else this.drawSpecLane(ctx, ln, w, css);
+        // separator
+        ctx.fillStyle = css.line; ctx.fillRect(0, ln.y + ln.h - 1, w, 1);
+      }
+      // gutter
+      ctx.fillStyle = css.line; ctx.fillRect(GUT - 1, 0, 1, h);
+      this.scheduleSpec();
+    }
+
+    ampToY(v, ln) {
+      const mid = ln.y + ln.h / 2, half = ln.h / 2 - 3;
+      if (this.amp === 'db') {
+        const a = Math.abs(v); const r = 72;
+        const d = a > 0 ? 20 * Math.log10(a) : -999;
+        const m = Math.max(0, 1 + d / r);
+        return mid - Math.sign(v) * Math.min(1, m) * half;
+      }
+      return mid - Math.max(-1.02, Math.min(1.02, v * this.gain)) * half;
+    }
+
+    drawWave(ctx, ln, w, css) {
+      const d = this.doc, x = d.channels[ln.ch], spp = this.spp;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, ln.y, w, ln.h - 1); ctx.clip();
+      ctx.fillStyle = css.lane; ctx.fillRect(GUT, ln.y, w - GUT, ln.h);
+      ctx.fillStyle = css.panel2; ctx.fillRect(0, ln.y, GUT - 1, ln.h);
+      // grid + scale labels
+      const marks = this.amp === 'db' ? [[1, '0'], [0.5012, '−6'], [0.2512, '−12'], [0.0631, '−24'], [0.004, '−48']] : [[1, '1,0'], [0.5, '0,5']];
+      ctx.fillStyle = css.grid;
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (const [v, label] of marks) {
+        if (this.amp === 'lin' && v * this.gain > 1.01) continue;
+        for (const sgn of [1, -1]) {
+          const y = Math.round(this.ampToY(sgn * v / (this.amp === 'lin' ? 1 : 1), ln)) + 0.5;
+          ctx.fillStyle = css.grid; ctx.fillRect(GUT, y, w - GUT, 1);
+          if (ln.h > 70) { ctx.fillStyle = css.ink2; ctx.fillText((sgn < 0 && this.amp === 'lin' ? '−' : '') + label, GUT - 6, Math.min(ln.y + ln.h - 8, Math.max(ln.y + 8, y))); }
+        }
+      }
+      const zy = Math.round(ln.y + ln.h / 2) + 0.5;
+      ctx.fillStyle = css.zero; ctx.fillRect(GUT, zy - 0.5, w - GUT, 1);
+      if (ln.h > 40) { ctx.fillStyle = css.ink2; ctx.fillText('0', GUT - 6, zy); }
+
+      const cw = w - GUT;
+      const thr = this.app.settings ? Math.pow(10, this.app.settings.clipDb / 20) : 0.9989;
+      if (spp >= 1) {
+        const pyr = d.pyramid ? d.pyramid[ln.ch] : null;
+        let lvl = null; if (pyr) for (const l of pyr) if (l.block <= spp) lvl = l;
+        ctx.fillStyle = css.wave;
+        const clips = [];
+        for (let px = 0; px < cw; px++) {
+          const s0 = Math.floor(this.start + px * spp), s1 = Math.min(d.length, Math.floor(this.start + (px + 1) * spp));
+          if (s1 <= s0 || s0 >= d.length) continue;
+          let mn = Infinity, mx = -Infinity;
+          if (lvl) {
+            const b = lvl.block, i0 = Math.floor(s0 / b), i1 = Math.ceil(s1 / b);
+            for (let i = i0; i < i1; i++) { if (lvl.min[i] < mn) mn = lvl.min[i]; if (lvl.max[i] > mx) mx = lvl.max[i]; }
+          } else {
+            for (let i = s0; i < s1; i++) { const v = x[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+          }
+          const y1 = this.ampToY(mx, ln), y2 = this.ampToY(mn, ln);
+          ctx.fillRect(GUT + px, Math.floor(y1), 1, Math.max(1, Math.ceil(y2) - Math.floor(y1)));
+          if (mx >= thr || mn <= -thr) clips.push(px);
+        }
+        ctx.fillStyle = css.bad;
+        for (const px of clips) { ctx.fillRect(GUT + px, ln.y, 1, 3); ctx.fillRect(GUT + px, ln.y + ln.h - 4, 1, 3); }
+      } else {
+        const s0 = Math.max(0, Math.floor(this.start) - 1), s1 = Math.min(d.length, Math.ceil(this.start + cw * spp) + 2);
+        ctx.strokeStyle = css.wave; ctx.lineWidth = 1.25; ctx.beginPath();
+        for (let i = s0; i < s1; i++) { const px = this.sampleToX(i), py = this.ampToY(x[i], ln); i === s0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py); }
+        ctx.stroke();
+        if (spp < 0.2) {
+          ctx.fillStyle = css.wave;
+          for (let i = s0; i < s1; i++) {
+            const px = this.sampleToX(i), py = this.ampToY(x[i], ln);
+            ctx.fillRect(px - 0.5, Math.min(py, zy), 1, Math.abs(py - zy)); // stem
+            ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill();
+            if (Math.abs(x[i]) >= thr) { ctx.fillStyle = css.bad; ctx.beginPath(); ctx.arc(px, py, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = css.wave; }
+          }
+        }
+      }
+      this.laneLabel(ctx, ln, css, this.names[ln.ch]);
+      ctx.restore();
+    }
+
+    laneLabel(ctx, ln, css, text) {
+      ctx.save();
+      ctx.font = '600 12px ' + U.cssVar('--font');
+      const tw = ctx.measureText(text).width + 14;
+      ctx.fillStyle = css.panel2; ctx.strokeStyle = css.line;
+      const x = GUT + 8, y = ln.y + 7;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, tw, 20, 4) : ctx.rect(x, y, tw, 20); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = css.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, x + tw / 2, y + 10.5);
+      ctx.restore();
+    }
+
+    /* ---------- spectrogram ---------- */
+    specKey(ln, cw) { const s = this.spec; return [ln.ch, ln.h, cw, s.size, s.window, s.scale, s.range, s.map].join('|'); }
+
+    freqToY(f, ln) {
+      const nyq = this.doc.sr / 2, h = ln.h;
+      if (this.spec.scale === 'log') { const fmin = Math.max(10, this.doc.sr / this.spec.size); const t = Math.log(Math.max(f, fmin) / fmin) / Math.log(nyq / fmin); return ln.y + h - t * h; }
+      return ln.y + h - (f / nyq) * h;
+    }
+    yToFreq(y, ln) {
+      const nyq = this.doc.sr / 2, t = 1 - (y - ln.y) / ln.h;
+      if (this.spec.scale === 'log') { const fmin = Math.max(10, this.doc.sr / this.spec.size); return fmin * Math.pow(nyq / fmin, t); }
+      return t * nyq;
+    }
+
+    drawSpecLane(ctx, ln, w, css) {
+      const cw = w - GUT;
+      ctx.fillStyle = '#000'; ctx.fillRect(GUT, ln.y, cw, ln.h);
+      const c = this.specCache.get(ln.ch);
+      if (c && c.key === this.specKey(ln, cw)) {
+        // draw cached image transformed to the current view
+        const sx = c.spp / this.spp, dx = GUT + (c.start - this.start) / this.spp;
+        ctx.save(); ctx.beginPath(); ctx.rect(GUT, ln.y, cw, ln.h); ctx.clip();
+        ctx.imageSmoothingEnabled = sx < 1;
+        ctx.drawImage(c.canvas, 0, 0, c.canvas.width, c.canvas.height, dx, ln.y, c.canvas.width * sx, ln.h);
+        ctx.restore();
+      }
+      // gutter + freq labels
+      ctx.fillStyle = css.panel2; ctx.fillRect(0, ln.y, GUT - 1, ln.h);
+      ctx.fillStyle = css.ink2; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      const nyq = this.doc.sr / 2;
+      let ticks = [];
+      if (this.spec.scale === 'log') ticks = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].filter(f => f < nyq);
+      else { const st = U.niceStep(nyq, Math.max(2, Math.floor(ln.h / 28))); for (let f = st; f < nyq * 0.999; f += st) ticks.push(f); }
+      for (const f of ticks) {
+        const y = this.freqToY(f, ln);
+        if (y < ln.y + 8 || y > ln.y + ln.h - 6) continue;
+        ctx.fillText(U.hzShort(f), GUT - 6, y);
+        ctx.fillRect(GUT - 4, Math.round(y), 3, 1);
+      }
+      this.laneLabel(ctx, ln, css, this.names[ln.ch]);
+    }
+
+    scheduleSpec() {
+      clearTimeout(this.specTimer);
+      if (!this.doc || this.mode === 'wave') return;
+      this.specTimer = setTimeout(() => this.computeSpec(), 90);
+    }
+
+    async computeSpec() {
+      const gen = ++this.specGen;
+      const lanes = (this._lanes || []).filter(l => l.type === 'spec');
+      if (!lanes.length) return;
+      const d = this.doc, cw = Math.round(this.contentW());
+      const start = this.start, spp = this.spp;
+      const N = this.spec.size, win = AA.dsp.getWindow(this.spec.window, N), fft = AA.dsp.getFFT(N);
+      const norm = 4 / (win.sum * win.sum), range = this.spec.range, lut = U.colormap(this.spec.map);
+      const buf = new Float64Array(N), pw = new Float64Array(N / 2 + 1), acc = new Float64Array(N / 2 + 1);
+      for (const ln of lanes) {
+        const key = this.specKey(ln, cw);
+        const cached = this.specCache.get(ln.ch);
+        if (cached && cached.key === key && cached.start === start && cached.spp === spp) continue;
+        const H = ln.h, cv = document.createElement('canvas'); cv.width = cw; cv.height = H;
+        const cx = cv.getContext('2d'), img = cx.createImageData(cw, H), px = new Uint32Array(img.data.buffer);
+        // row -> bin range table
+        const rows = new Int32Array(H * 2);
+        for (let y = 0; y < H; y++) {
+          const fa = this.yToFreq(ln.y + y + 1, ln), fb = this.yToFreq(ln.y + y, ln);
+          let k0 = Math.round(fa / d.sr * N), k1 = Math.round(fb / d.sr * N);
+          k0 = Math.max(0, Math.min(N / 2, k0)); k1 = Math.max(k0, Math.min(N / 2, k1));
+          rows[2 * y] = k0; rows[2 * y + 1] = k1;
+        }
+        const x = d.channels[ln.ch];
+        const per = spp > N ? Math.min(4, Math.ceil(spp / N)) : 1;
+        let t0 = performance.now();
+        for (let col = 0; col < cw; col++) {
+          const colStart = start + col * spp;
+          acc.fill(0);
+          for (let f = 0; f < per; f++) {
+            const center = Math.round(colStart + (f + 0.5) * spp / per);
+            const o = center - N / 2;
+            if (center < 0 || center >= d.length) { continue; }
+            for (let i = 0; i < N; i++) { const idx = o + i; buf[i] = idx >= 0 && idx < d.length ? x[idx] * win.data[i] : 0; }
+            fft.power(buf, pw);
+            for (let k = 0; k <= N / 2; k++) if (pw[k] > acc[k]) acc[k] = pw[k];
+          }
+          for (let y = 0; y < H; y++) {
+            const k0 = rows[2 * y], k1 = rows[2 * y + 1];
+            let m = acc[k0]; for (let k = k0 + 1; k <= k1; k++) if (acc[k] > m) m = acc[k];
+            const dbv = m > 0 ? 10 * Math.log10(m * norm) : -400;
+            let ci = Math.round((dbv + range) / range * 255);
+            ci = ci < 0 ? 0 : ci > 255 ? 255 : ci;
+            px[y * cw + col] = lut[ci];
+          }
+          if (performance.now() - t0 > 30) {
+            await new Promise(r => setTimeout(r, 0));
+            if (gen !== this.specGen) return;
+            t0 = performance.now();
+          }
+        }
+        cx.putImageData(img, 0, 0);
+        this.specCache.set(ln.ch, { key, start, spp, canvas: cv });
+        this.dirty.main = true; this.invalidate('main');
+        if (gen !== this.specGen) return;
+      }
+    }
+
+    /** Level in dB at frequency f near sample s for hover readout. */
+    specValueAt(ch, s, f) {
+      const d = this.doc, N = this.spec.size, win = AA.dsp.getWindow(this.spec.window, N), fft = AA.dsp.getFFT(N);
+      const buf = new Float64Array(N), pw = new Float64Array(N / 2 + 1), o = Math.round(s) - N / 2, x = d.channels[ch];
+      for (let i = 0; i < N; i++) { const idx = o + i; buf[i] = idx >= 0 && idx < d.length ? x[idx] * win.data[i] : 0; }
+      fft.power(buf, pw);
+      const k = Math.max(0, Math.min(N / 2, Math.round(f / d.sr * N)));
+      return 10 * Math.log10(pw[k] * 4 / (win.sum * win.sum) + 1e-40);
+    }
+
+    /* ---------- overlay ---------- */
+    drawOverlay() {
+      const { ctx, w, h } = U.fitCanvas(this.cvOv);
+      ctx.clearRect(0, 0, w, h);
+      if (!this.doc) return;
+      const sel = this.sel;
+      if (sel) {
+        const x1 = Math.max(GUT, this.sampleToX(sel.a)), x2 = Math.min(w, this.sampleToX(sel.b));
+        if (x2 > x1 - 1) {
+          ctx.fillStyle = U.cssVar('--sel'); ctx.fillRect(x1, 0, Math.max(1, x2 - x1), h);
+          ctx.fillStyle = U.cssVar('--selEdge');
+          if (this.sampleToX(sel.a) >= GUT) ctx.fillRect(Math.round(x1), 0, 1, h);
+          if (this.sampleToX(sel.b) <= w) ctx.fillRect(Math.round(x2), 0, 1, h);
+        }
+      }
+      const cx = this.sampleToX(this.cursor);
+      if (cx >= GUT && cx <= w) { ctx.fillStyle = U.cssVar('--cursor'); ctx.fillRect(Math.round(cx), 0, 1, h); }
+      if (this.playhead != null) {
+        const px = this.sampleToX(this.playhead);
+        if (px >= GUT && px <= w) { ctx.fillStyle = U.cssVar('--play'); ctx.fillRect(Math.round(px) - 1, 0, 2, h); }
+      }
+      if (this.hover && this.hover.x >= GUT) {
+        ctx.strokeStyle = U.cssVar('--ink2'); ctx.globalAlpha = 0.45; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(Math.round(this.hover.x) + 0.5, 0); ctx.lineTo(Math.round(this.hover.x) + 0.5, h);
+        if (this.hover.lane && this.hover.lane.type === 'spec') { ctx.moveTo(GUT, Math.round(this.hover.y) + 0.5); ctx.lineTo(w, Math.round(this.hover.y) + 0.5); }
+        ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      }
+      // overview viewport
+      this.drawOverviewViewport();
+    }
+
+    /* ---------- ruler ---------- */
+    drawRuler() {
+      const { ctx, w, h } = U.fitCanvas(this.cvRuler);
+      ctx.fillStyle = U.cssVar('--panel2'); ctx.fillRect(0, 0, w, h);
+      if (!this.doc) return;
+      const sr = this.doc.sr, fmt = this.app.settings.timeFmt;
+      const t0 = this.start / sr, t1 = (this.start + (w - GUT) * this.spp) / sr;
+      ctx.font = '11px ' + U.cssVar('--mono'); ctx.fillStyle = U.cssVar('--ink2'); ctx.textBaseline = 'top';
+      let step, minor;
+      if (fmt === 'samples') { step = Math.max(1, U.niceStep((t1 - t0) * sr, Math.floor((w - GUT) / 110))); minor = step / 5; step /= sr; minor /= sr; }
+      else { step = U.niceStep(t1 - t0, Math.floor((w - GUT) / 110)); minor = step / 5; }
+      const first = Math.floor(t0 / minor) * minor;
+      ctx.fillStyle = U.cssVar('--ink2');
+      for (let t = first; t <= t1 + minor; t += minor) {
+        const x = GUT + (t * sr - this.start) / this.spp; if (x < GUT) continue;
+        const major = Math.abs(t / step - Math.round(t / step)) < 1e-6;
+        ctx.fillRect(Math.round(x), 0, 1, major ? 9 : 4);
+        if (major) {
+          const dig = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : step >= 0.001 ? 3 : step >= 0.0001 ? 4 : 6;
+          const label = fmt === 'samples' ? U.int(Math.round(t * sr)) : fmt === 'sec' ? U.num(t, dig) : U.time(t, 'hms', sr, Math.min(6, dig));
+          ctx.fillText(label, Math.round(x) + 3, 11);
+        }
+      }
+      ctx.fillStyle = U.cssVar('--line'); ctx.fillRect(GUT - 1, 0, 1, h);
+    }
+
+    /* ---------- overview ---------- */
+    drawOverview() {
+      const { ctx, w, h } = U.fitCanvas(this.cvOverview);
+      ctx.fillStyle = U.cssVar('--lane2'); ctx.fillRect(0, 0, w, h);
+      if (!this.doc) return;
+      const d = this.doc;
+      if (!this.overviewCache || this.overviewCache.w !== w) {
+        const env = new Float32Array(w);
+        const pyr = d.pyramid;
+        for (let c = 0; c < d.channels.length; c++) {
+          const levels = pyr ? pyr[c] : null;
+          const spp = d.length / w;
+          let lvl = null; if (levels) for (const l of levels) if (l.block <= spp) lvl = l;
+          for (let px = 0; px < w; px++) {
+            const s0 = Math.floor(px * spp), s1 = Math.max(s0 + 1, Math.floor((px + 1) * spp));
+            let m = 0;
+            if (lvl) { for (let i = Math.floor(s0 / lvl.block); i < Math.ceil(s1 / lvl.block); i++) m = Math.max(m, Math.abs(lvl.min[i] || 0), Math.abs(lvl.max[i] || 0)); }
+            else { const x = d.channels[c]; for (let i = s0; i < Math.min(s1, d.length); i++) { const a = Math.abs(x[i]); if (a > m) m = a; } }
+            if (m > env[px]) env[px] = m;
+          }
+        }
+        this.overviewCache = { w, env };
+      }
+      const env = this.overviewCache.env, mid = h / 2;
+      ctx.fillStyle = U.cssVar('--wave2');
+      for (let px = 0; px < w; px++) { const a = Math.min(1, env[px]) * (h / 2 - 3); ctx.fillRect(px, mid - a, 1, Math.max(1, 2 * a)); }
+      this._ovBase = ctx.getImageData(0, 0, this.cvOverview.width, this.cvOverview.height);
+      this.drawOverviewViewport();
+    }
+    drawOverviewViewport() {
+      if (!this.doc || !this._ovBase) return;
+      const cv = this.cvOverview, ctx = cv.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.putImageData(this._ovBase, 0, 0);
+      const dpr = window.devicePixelRatio || 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const w = cv.width / dpr, h = cv.height / dpr, L = this.doc.length;
+      const a = this.start / L * w, b = (this.start + this.contentW() * this.spp) / L * w;
+      ctx.strokeStyle = U.cssVar('--accent'); ctx.lineWidth = 1.5; ctx.fillStyle = U.cssVar('--sel');
+      ctx.fillRect(a, 0, Math.max(2, b - a), h); ctx.strokeRect(a + 0.75, 0.75, Math.max(2, b - a) - 1.5, h - 1.5);
+      if (this.playhead != null) { ctx.fillStyle = U.cssVar('--play'); ctx.fillRect(this.playhead / L * w, 0, 1.5, h); }
+      if (this.sel) { ctx.fillStyle = U.cssVar('--selEdge'); ctx.globalAlpha = 0.5; ctx.fillRect(this.sel.a / L * w, h - 4, Math.max(1, (this.sel.b - this.sel.a) / L * w), 4); ctx.globalAlpha = 1; }
+    }
+
+    /* ---------- interaction ---------- */
+    laneAt(y) { return (this._lanes || []).find(l => y >= l.y && y < l.y + l.h) || null; }
+
+    _bind() {
+      const ov = this.cvOv;
+      let drag = null;
+      const pos = (e) => { const r = ov.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+      ov.addEventListener('pointerdown', (e) => {
+        if (!this.doc || e.button !== 0) return;
+        ov.focus({ preventScroll: true });
+        const p = pos(e); if (p.x < GUT) return;
+        ov.setPointerCapture(e.pointerId);
+        const s = Math.round(Math.min(Math.max(this.xToSample(p.x), 0), this.doc.length));
+        if (e.shiftKey) {
+          const anchor = this.sel ? (Math.abs(s - this.sel.a) < Math.abs(s - this.sel.b) ? this.sel.b : this.sel.a) : this.cursor;
+          drag = { anchor, x0: p.x, moved: true };
+          this.setSel(anchor, s);
+        } else drag = { anchor: s, x0: p.x, moved: false };
+      });
+      ov.addEventListener('pointermove', (e) => {
+        if (!this.doc) return;
+        const p = pos(e);
+        if (drag) {
+          if (Math.abs(p.x - drag.x0) > 3) drag.moved = true;
+          if (drag.moved) {
+            const s = Math.round(Math.min(Math.max(this.xToSample(p.x), 0), this.doc.length));
+            this.setSel(drag.anchor, s);
+            if (p.x > ov.clientWidth - 10) this.scrollBy(20); else if (p.x < GUT + 4) this.scrollBy(-20);
+          }
+        }
+        this.hover = { x: p.x, y: p.y, lane: this.laneAt(p.y) };
+        this.app.onHover && this.app.onHover(this.hover);
+        this.invalidate('ov');
+      });
+      const end = (e) => {
+        if (!drag) return;
+        if (!drag.moved) { this.sel = null; this.setCursor(drag.anchor); this.app.onSelection && this.app.onSelection(null); }
+        else { this.app.onSelection && this.app.onSelection(this.sel); }
+        drag = null; this.invalidate('ov');
+      };
+      ov.addEventListener('pointerup', end); ov.addEventListener('pointercancel', end);
+      ov.addEventListener('pointerleave', () => { this.hover = null; this.app.onHover && this.app.onHover(null); this.invalidate('ov'); });
+      ov.addEventListener('dblclick', (e) => { if (!this.doc) return; this.setSel(0, this.doc.length); this.app.onSelection && this.app.onSelection(this.sel); });
+      ov.addEventListener('wheel', (e) => {
+        if (!this.doc) return;
+        e.preventDefault();
+        const p = pos(e);
+        if (e.altKey && this.hover && this.hover.lane && this.hover.lane.type === 'wave' && this.amp === 'lin') {
+          this.gain = Math.min(64, Math.max(1, this.gain * (e.deltaY < 0 ? 1.25 : 0.8))); this.invalidate(); return;
+        }
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) { this.scrollBy((e.shiftKey ? e.deltaY : e.deltaX) * (e.deltaMode ? 30 : 1)); return; }
+        const f = Math.pow(1.0018, e.deltaY * (e.deltaMode ? 30 : 1));
+        this.zoomAt(f, Math.max(GUT, p.x));
+      }, { passive: false });
+
+      // overview navigation
+      const ovw = this.cvOverview;
+      let odrag = false;
+      const seek = (e) => {
+        const r = ovw.getBoundingClientRect(); const t = (e.clientX - r.left) / r.width;
+        this.centerOn(t * this.doc.length);
+      };
+      ovw.addEventListener('pointerdown', (e) => { if (!this.doc) return; odrag = true; ovw.setPointerCapture(e.pointerId); seek(e); });
+      ovw.addEventListener('pointermove', (e) => { if (odrag) seek(e); });
+      ovw.addEventListener('pointerup', () => { odrag = false; });
+      ovw.addEventListener('wheel', (e) => { if (!this.doc) return; e.preventDefault(); this.zoomAt(Math.pow(1.0018, e.deltaY), GUT + this.contentW() / 2); }, { passive: false });
+    }
+
+    setSel(a, b) {
+      if (a > b) [a, b] = [b, a];
+      this.sel = b > a ? { a, b } : null;
+      this.app.onSelectionLive && this.app.onSelectionLive(this.sel);
+      this.invalidate('ov');
+    }
+    setCursor(s) { this.cursor = Math.max(0, Math.min(this.doc ? this.doc.length : 0, s)); this.app.onCursor && this.app.onCursor(this.cursor); this.invalidate('ov'); }
+  }
+
+  AA.Display = Display;
+  AA.Display.GUT = GUT;
+})(globalThis.AA = globalThis.AA || {});

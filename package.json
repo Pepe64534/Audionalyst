@@ -1,0 +1,15 @@
+{
+  "name": "audionalyst",
+  "version": "0.1.0",
+  "description": "Audio-Analyser im Browser: Wellenform, Spektrum, Spektrogramm, Codec/Container-Infos, Lautheit (LUFS), True Peak, Clipping",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs dist",
+    "serve": "npx --yes http-server dist -p 8080 -c-1",
+    "test": "node test/measure_test.js test/files/*.wav test/files/*.flac test/files/*.mp3 && node test/parse_test.js test/files/*"
+  },
+  "dependencies": {
+    "@ffmpeg/core": "0.12.10"
+  }
+}
