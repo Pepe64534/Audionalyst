@@ -351,15 +351,16 @@ async function runJob(job, pfx) {
 const vv = x => (typeof x === 'function' ? x() : x);
 function renderReport(pfx) {
   const rep = $(pfx + '_report'), R = lastRep[pfx];
-  if (!R) { rep.innerHTML = ''; return; }
+  // empty placeholder box: only visible in the wide layout, where the report fills its own column
+  if (!R) { rep.innerHTML = `<div class="report rep-empty"><div class="rbody"><p>${esc(T('Hier erscheint der Prüfbericht, sobald ein Video erzeugt wurde.', 'The test report appears here once a video has been generated.'))}</p></div></div>`; return; }
   if (R.err) {
-    rep.innerHTML = `<div class="report"><header class="bad">${esc(R.errHead ? R.errHead() : T('Fehler – es wurde keine gültige Datei erzeugt', 'Error – no valid file was produced'))}</header><table><tr><td class="st-bad">✗</td><td><pre style="white-space:pre-wrap;margin:0;font:inherit">${esc(R.err())}</pre></td></tr></table></div>`;
+    rep.innerHTML = `<div class="report"><header class="bad">${esc(R.errHead ? R.errHead() : T('Fehler – es wurde keine gültige Datei erzeugt', 'Error – no valid file was produced'))}</header><div class="rbody"><table><tr><td class="st-bad">✗</td><td><pre style="white-space:pre-wrap;margin:0;font:inherit">${esc(R.err())}</pre></td></tr></table></div></div>`;
     return;
   }
   const { job, rows, size, bad, warn, url } = R, ok = bad === 0;
   const head = R.head ? R.head() : ok ? (warn ? T(`Prüfung bestanden, ${warn} Hinweis${warn > 1 ? 'e' : ''}`, `Check passed, ${warn} note${warn > 1 ? 's' : ''}`) : T('Prüfung bestanden – alle Messwerte im Soll', 'Check passed – all measurements within tolerance'))
     : T(`Prüfung NICHT bestanden – ${bad} Fehler. Datei nicht für Messungen verwenden.`, `Check FAILED – ${bad} error${bad > 1 ? 's' : ''}. Do not use this file for measurements.`);
-  rep.innerHTML = `<div class="report"><header class="${ok ? 'ok' : 'bad'}">${esc(head)}</header><table>${rows.map(r => `<tr><td class="st-${r.st}">${r.st === 'ok' ? '✓' : r.st === 'bad' ? '✗' : '!'}</td><td>${esc(vv(r.label))}</td><td class="r">${esc(vv(r.val))}</td></tr>`).join('')}</table>
+  rep.innerHTML = `<div class="report"><header class="${ok ? 'ok' : 'bad'}">${esc(head)}</header><div class="rbody"><table>${rows.map(r => `<tr><td class="st-${r.st}">${r.st === 'ok' ? '✓' : r.st === 'bad' ? '✗' : '!'}</td><td>${esc(vv(r.label))}</td><td class="r">${esc(vv(r.val))}</td></tr>`).join('')}</table></div>
     <div class="foot">${R.noSave ? '' : `<button class="b ${ok ? 'primary' : 'solid'}" type="button" data-act="save">${esc(ok ? T('Datei speichern', 'Save file') : T('Trotz Fehlern speichern', 'Save despite errors'))}</button>`}${R.blob && AA.app ? `<button class="b solid" type="button" data-act="analyse">${esc(T('Im Analysator öffnen', 'Open in analyser'))}</button>` : ''}<span class="fn">${esc(job.name)} · ${nf(size / 1048576, 1)} MB</span></div></div>`;
   const bs = rep.querySelector('[data-act=save]'), ba = rep.querySelector('[data-act=analyse]');
   if (bs) bs.addEventListener('click', () => { const a = document.createElement('a'); a.href = url; a.download = job.name; document.body.append(a); a.click(); a.remove(); });

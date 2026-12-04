@@ -39,7 +39,7 @@ Gedacht für Testzwecke, deshalb liegt der Schwerpunkt auf **genauen Messwerten*
   aus, seitenweise (blättert um, wenn die Linie den Rand erreicht) oder mitlaufend (Linie bleibt in der Mitte).
 - **Spektrum:** gemittelt und Max-Hold über Auswahl, sichtbaren Bereich oder ganze Datei, mit Spitzenliste.
 - **Gegenprüfung:** misst auf Knopfdruck ein zweites Mal mit ffmpeg (`ebur128`, `astats`) und zeigt die Abweichungen.
-- **Themes:** Automatisch, Hell, Dunkel, Studio, Gruvbox, Dracula, Hoher Kontrast.
+- **Themes:** Automatisch, Hell, Dunkel, Studio, Gruvbox, Dracula, Hoher Kontrast, Testfile-Generator hell und dunkel (Farben der ursprünglichen testfile-generator.html).
 
 ## A/V-Sync-Testgenerator
 
@@ -54,6 +54,7 @@ bitgenau gleich).
 - **Prüfung** nach dem Erzeugen: Streams, jedes einzelne Bild, jeder Ton, Versatz, Pegel, Frequenz,
   Stille in ungenutzten Kanälen. Erst danach wird die Datei zum Speichern angeboten.
 - Extras: Vorschau der Bilder (Infotafel, normales Bild, Blitz) und Knopf „Im Analysator öffnen“.
+- Aufbau: Eingaben und Vorschau links, Prüfbericht rechts. Auf breiten Bildschirmen füllt die Seite das Fenster; gescrollt wird nur innerhalb der Kästen.
 
 ## Starten
 

@@ -11,6 +11,8 @@
   // btn/btnHover/btnActive controls, focus ring, lcd/lcdInk time display.
   const KEYS = ['bg', 'panel', 'panel2', 'bar', 'line', 'ink', 'ink2', 'wave', 'wave2', 'onWave', 'lane', 'lane2', 'grid', 'zero',
     'accent', 'sel', 'selEdge', 'cursor', 'play', 'good', 'warn', 'bad', 'btn', 'btnHover', 'btnActive', 'focus', 'lcd', 'lcdInk'];
+  // Optional keys (fall back to panel2 / panel / ink): generator settings box, generator picture box and its text.
+  const OPT = ['genSet', 'genPic', 'genPicInk'];
 
   const THEMES = [
     { id: 'hell', name: { de: 'Hell', en: 'Light' }, dark: false, c: {
@@ -49,6 +51,19 @@
       accent: '#00ffff', sel: 'rgba(0,255,255,.22)', selEdge: '#00ffff', cursor: '#00ffff', play: '#ff00ff',
       good: '#00ff66', warn: '#ffcc00', bad: '#ff3355', btn: '#000000', btnHover: '#222222', btnActive: '#004d4d', focus: '#ff00ff',
       lcd: '#000000', lcdInk: '#ffff00' } },
+    // Colours of the original testfile-generator.html (pink settings, emerald picture, black or mint lines)
+    { id: 'tfg-hell', name: { de: 'Testfile-Generator hell', en: 'Testfile generator light' }, dark: false, c: {
+      bg: '#ffffff', panel: '#ffffff', panel2: '#f4f4f4', bar: '#ffffff', line: '#0b0b0b', ink: '#0b0b0b', ink2: '#3d3d3d',
+      wave: '#00a86b', wave2: '#7fd3b0', onWave: '#ffffff', lane: '#ffffff', lane2: '#fafafa', grid: '#e3e3e3', zero: '#9a9a9a',
+      accent: '#d0306a', sel: 'rgba(255,214,224,.6)', selEdge: '#d0306a', cursor: '#d0306a', play: '#0b0b0b',
+      good: '#00754a', warn: '#8a5a00', bad: '#b00020', btn: '#ffffff', btnHover: '#f2f2f2', btnActive: '#ffd6e0', focus: '#00a86b',
+      lcd: '#eafaf2', lcdInk: '#00754a', genSet: '#ffd6e0', genPic: '#00a86b', genPicInk: '#ffffff' } },
+    { id: 'tfg-dunkel', name: { de: 'Testfile-Generator dunkel', en: 'Testfile generator dark' }, dark: true, c: {
+      bg: '#04140d', panel: '#071c13', panel2: '#0a2419', bar: '#04140d', line: '#cfe3d9', ink: '#eef5f1', ink2: '#a9c2b6',
+      wave: '#5fe0a8', wave2: '#2f8a63', onWave: '#04140d', lane: '#04140d', lane2: '#071c13', grid: '#123326', zero: '#3d6a56',
+      accent: '#ff8fb0', sel: 'rgba(255,143,176,.18)', selEdge: 'rgba(255,143,176,.85)', cursor: '#ff8fb0', play: '#eef5f1',
+      good: '#5fe0a8', warn: '#ffd27a', bad: '#ff8a9a', btn: '#071c13', btnHover: '#2a1a20', btnActive: '#0d5c3e', focus: '#5fe0a8',
+      lcd: '#020a06', lcdInk: '#5fe0a8', genSet: '#2a1a20', genPic: '#0d5c3e', genPicInk: '#ffffff' } },
   ];
   const AUTO_LIGHT = 'hell', AUTO_DARK = 'dunkel';
 
@@ -56,7 +71,7 @@
     return THEMES.map((t) => {
       const missing = KEYS.filter(k => !(k in t.c));
       if (missing.length) console.warn('Theme ' + t.id + ' ohne: ' + missing.join(', '));
-      const vars = KEYS.map(k => '--' + k + ':' + t.c[k]).join(';');
+      const vars = KEYS.concat(OPT.filter(k => k in t.c)).map(k => '--' + k + ':' + t.c[k]).join(';');
       const sel = t.id === AUTO_LIGHT ? ':root,[data-skin=' + t.id + ']' : '[data-skin=' + t.id + ']';
       return sel + '{color-scheme:' + (t.dark ? 'dark' : 'light') + ';' + vars + '}';
     }).join('\n');

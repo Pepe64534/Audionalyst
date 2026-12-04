@@ -311,7 +311,7 @@ function init() {
   $('v_go').addEventListener('click', () => go('v'));
   new ResizeObserver(() => { if ($('v_svg').clientWidth) { const c = vCfg(); vDraw(c); vPreview(c); } }).observe($('v_center'));
   vOnChange('init');
-  engineState();
+  engineState(); renderReport('v');
   loadPreviewFont().then(() => vPreview(vCfg()));
   // check once that the encoder starts in this browser (like the original), then free it again
   (async () => {
