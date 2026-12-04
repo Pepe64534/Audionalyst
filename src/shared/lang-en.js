@@ -145,5 +145,16 @@
     'Unbekannter Codec im Ogg-Container': 'Unknown codec in Ogg container', 'Metadaten-Blöcke': 'Metadata blocks', 'Blockgröße': 'Block size', 'Framegröße': 'Frame size',
     'Kompression': 'Compression', 'Logische Streams': 'Logical streams', 'Ogg-Seiten': 'Ogg pages', 'Bitraten (max/nominal/min)': 'Bitrates (max/nominal/min)',
     'Blockgrößen': 'Block sizes', 'Original-Samplerate (Info)': 'Original sample rate (info)', 'Mapping-Familie': 'Mapping family',
+    // ---- analyser: measuring cursors ----
+    'Cursor': 'Cursors', 'Messcursor ein/aus (C): Zeit A/B, Pegel Y1/Y2, Frequenz F1/F2': 'Measuring cursors on/off (C): time A/B, level Y1/Y2, frequency F1/F2',
+    'Cursor ein: Linien A/B, Y1/Y2 und F1/F2 mit der Maus ziehen. Tasten A und B setzen die Zeit-Cursor an die Mausposition.': 'Cursors on: drag the lines A/B, Y1/Y2 and F1/F2 with the mouse. Keys A and B put the time cursors at the mouse position.',
+    'Okt.': 'oct.', 'Oktaven': 'octaves',
+    'Die Cursor sind ausgeschaltet. Einschalten mit dem Cursor-Knopf oben oder Taste C.': 'The cursors are off. Turn them on with the Cursors button at the top or key C.',
+    'Zeit (A / B)': 'Time (A / B)', 'Cursor A': 'Cursor A', 'Cursor B': 'Cursor B', 'Abstand Δt': 'Distance Δt', 'Abstand in Samples': 'Distance in samples',
+    'Frequenz 1/Δt': 'Frequency 1/Δt', 'Pegel (Y1 / Y2)': 'Level (Y1 / Y2)', 'Abstand ΔY': 'Distance ΔY', 'Pegelunterschied': 'Level difference',
+    'Frequenz (F1 / F2)': 'Frequency (F1 / F2)', 'Abstand Δf': 'Distance Δf', 'Verhältnis': 'Ratio', 'Werte je Kanal': 'Values per channel',
+    'Wert bei A': 'Value at A', 'dBFS bei A': 'dBFS at A', 'Wert bei B': 'Value at B', 'dBFS bei B': 'dBFS at B', 'Differenz B − A': 'Difference B − A',
+    'Pegel bei F1 (dB)': 'Level at F1 (dB)', 'Pegel bei F2 (dB)': 'Level at F2 (dB)', 'F2 − F1 (dB)': 'F2 − F1 (dB)',
+    'Pegel bei F1/F2: Spektrogramm-Wert zum Zeitpunkt von Cursor A, mit FFT-Größe und Fenster der Ansicht, Skala Sinus-Amplitude.': 'Level at F1/F2: spectrogram value at the time of cursor A, using the FFT size and window of the view, scale sine amplitude.',
   };
 })(globalThis.AA = globalThis.AA || {});

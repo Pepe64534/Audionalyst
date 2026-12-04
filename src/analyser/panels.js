@@ -137,6 +137,66 @@
     return h;
   }
 
+  /* ================= CURSORS ================= */
+  /** All cursor readings. Levels at F1/F2 are the spectrogram values (same FFT settings) at time cursor A. */
+  function cursorValues(doc, D) {
+    const c = D.curs, sr = doc.sr, L = doc.length;
+    const at = (s) => Math.min(L - 1, Math.max(0, s));
+    const dt = (c.b - c.a) / sr;
+    const db = (v) => 20 * Math.log10(Math.abs(v) + 1e-40);
+    const chans = doc.channels.map((x, ch) => {
+      const va = x[at(c.a)], vb = x[at(c.b)];
+      const fa = D.specValueAt(ch, c.a, c.f1), fb = D.specValueAt(ch, c.a, c.f2);
+      return { ch, va, vb, dva: vb - va, f1: fa, f2: fb, df: fb - fa };
+    });
+    return {
+      a: c.a, b: c.b, dt, ds: c.b - c.a, freq: dt ? 1 / Math.abs(dt) : null,
+      y1: c.y1, y2: c.y2, dy: c.y2 - c.y1, y1db: db(c.y1), y2db: db(c.y2), dydb: db(c.y2) - db(c.y1),
+      f1: c.f1, f2: c.f2, dfHz: c.f2 - c.f1, oct: c.f1 > 0 && c.f2 > 0 ? Math.log2(c.f2 / c.f1) : null, chans,
+    };
+  }
+
+  function cursorBar(doc, D, settings) {
+    if (!doc || !doc.channels) return `<span>${esc(t('Cursor ein: Linien A/B, Y1/Y2 und F1/F2 mit der Maus ziehen. Tasten A und B setzen die Zeit-Cursor an die Mausposition.'))}</span>`;
+    const v = cursorValues(doc, D), sr = doc.sr, fmt = settings.timeFmt, it = (k, val, cls) => `<span class="ci ${cls || ''}"><i>${k}</i>${val}</span>`;
+    return `<span class="cg t">${it('A', U.time(v.a / sr, fmt, sr, 6))}${it('B', U.time(v.b / sr, fmt, sr, 6))}${it('Δt', U.num(v.dt * 1000, 3) + ' ms')}${it('1/Δt', v.freq ? U.num(v.freq, v.freq < 100 ? 3 : 1) + ' Hz' : '–')}${it('Δ', U.int(v.ds) + ' ' + t('Samples'))}</span>`
+      + `<span class="cg y">${it('Y1', U.num(v.y1, 4) + ' (' + U.db(v.y1db, 2) + ' dBFS)')}${it('Y2', U.num(v.y2, 4) + ' (' + U.db(v.y2db, 2) + ' dBFS)')}${it('ΔY', U.num(v.dy, 4) + ' · ' + U.db(v.dydb, 2) + ' dB')}</span>`
+      + `<span class="cg f">${it('F1', U.hz(Math.round(v.f1)))}${it('F2', U.hz(Math.round(v.f2)))}${it('Δf', U.num(v.dfHz, 0) + ' Hz' + (v.oct != null ? ' · ' + U.num(v.oct, 2) + ' ' + t('Okt.') : ''))}</span>`;
+  }
+
+  function cursorHtml(doc, D, settings) {
+    if (!doc || !doc.channels) return `<p class="note">${esc(t('Noch keine Datei geöffnet.'))}</p>`;
+    let h = '';
+    if (!D.curs.on) h += `<p class="note">${esc(t('Die Cursor sind ausgeschaltet. Einschalten mit dem Cursor-Knopf oben oder Taste C.'))}</p>`;
+    const v = cursorValues(doc, D), sr = doc.sr, fmt = settings.timeFmt, names = AA.shortNames(doc.chNames, doc.channels.length);
+    h += `<h3>${esc(t('Zeit (A / B)'))}</h3>` + kv([
+      ['Cursor A', U.time(v.a / sr, fmt, sr, 6) + ' · ' + U.int(v.a) + ' ' + t('Samples')],
+      ['Cursor B', U.time(v.b / sr, fmt, sr, 6) + ' · ' + U.int(v.b) + ' ' + t('Samples')],
+      ['Abstand Δt', U.num(v.dt, 6) + ' s (' + U.num(v.dt * 1000, 3) + ' ms)'],
+      ['Abstand in Samples', U.int(v.ds)],
+      ['Frequenz 1/Δt', v.freq ? U.num(v.freq, 3) + ' Hz' : '–'],
+    ]);
+    h += `<h3>${esc(t('Pegel (Y1 / Y2)'))}</h3>` + kv([
+      ['Y1', U.num(v.y1, 5) + ' (' + U.db(v.y1db, 2) + ' dBFS)'],
+      ['Y2', U.num(v.y2, 5) + ' (' + U.db(v.y2db, 2) + ' dBFS)'],
+      ['Abstand ΔY', U.num(v.dy, 5)],
+      ['Pegelunterschied', U.db(v.dydb, 2) + ' dB'],
+    ]);
+    h += `<h3>${esc(t('Frequenz (F1 / F2)'))}</h3>` + kv([
+      ['F1', U.hz(Math.round(v.f1 * 10) / 10)], ['F2', U.hz(Math.round(v.f2 * 10) / 10)],
+      ['Abstand Δf', U.num(v.dfHz, 1) + ' Hz'],
+      ['Verhältnis', v.oct != null ? U.num(v.f2 / v.f1, 3) + ' (' + U.num(v.oct, 3) + ' ' + t('Oktaven') + ')' : '–'],
+    ]);
+    h += `<h3>${esc(t('Werte je Kanal'))}</h3><div class="mwrap"><table class="m"><tr><th></th>${names.map(n => `<th>${esc(n)}</th>`).join('')}</tr>`
+      + [['Wert bei A', c => U.num(c.va, 6)], ['dBFS bei A', c => U.db(20 * Math.log10(Math.abs(c.va) + 1e-40), 2)],
+         ['Wert bei B', c => U.num(c.vb, 6)], ['dBFS bei B', c => U.db(20 * Math.log10(Math.abs(c.vb) + 1e-40), 2)],
+         ['Differenz B − A', c => U.num(c.dva, 6)],
+         ['Pegel bei F1 (dB)', c => U.db(c.f1, 1)], ['Pegel bei F2 (dB)', c => U.db(c.f2, 1)], ['F2 − F1 (dB)', c => U.db(c.df, 1)]]
+        .map(([l, f]) => `<tr><td>${esc(t(l))}</td>${v.chans.map(c => `<td>${f(c)}</td>`).join('')}</tr>`).join('') + '</table></div>';
+    h += `<p class="note">${esc(t('Pegel bei F1/F2: Spektrogramm-Wert zum Zeitpunkt von Cursor A, mit FFT-Größe und Fenster der Ansicht, Skala Sinus-Amplitude.'))}</p>`;
+    return h;
+  }
+
   /* ================= MEASUREMENTS ================= */
   function measHtml(doc, scope, settings) {
     if (!doc) return '<p class="note">' + t('Noch keine Datei geöffnet.') + '</p>';
@@ -297,7 +357,7 @@
     return res;
   }
 
-  function drawSpec(cv, sp, hover) {
+  function drawSpec(cv, sp, hover, curs) {
     const { ctx, w, h } = U.fitCanvas(cv);
     const s = specState, padL = 40, padB = 18, pw = w - padL - 6, ph = h - padB - 6;
     ctx.fillStyle = U.cssVar('--lane'); ctx.fillRect(0, 0, w, h);
@@ -331,6 +391,20 @@
     };
     if (s.mode !== 'avg') line(sp.max, U.cssVar('--accent'), false);
     if (s.mode !== 'max') { line(sp.avg, U.cssVar('--wave'), true); line(sp.avg, U.cssVar('--wave'), false); }
+    if (curs && curs.on) { // frequency cursors F1/F2 with the average level at each
+      ctx.save(); ctx.font = '600 10.5px ' + U.cssVar('--mono'); ctx.textBaseline = 'middle';
+      const col = U.cssVar('--good');
+      [['F1', curs.f1, 0], ['F2', curs.f2, 1]].forEach(([n, f, i]) => {
+        if (f < fmin && s.scale === 'log') return;
+        const x = Math.round(fx(f)) + 0.5; if (x < padL || x > padL + pw) return;
+        ctx.strokeStyle = col; ctx.setLineDash([5, 3]); ctx.beginPath(); ctx.moveTo(x, 6); ctx.lineTo(x, 6 + ph); ctx.stroke(); ctx.setLineDash([]);
+        const k = Math.max(0, Math.min(sp.avg.length - 1, Math.round(f / sp.binHz)));
+        const txt = n + ' ' + U.db(10 * Math.log10(sp.avg[k] + 1e-40), 1) + ' dB', tw = ctx.measureText(txt).width + 8;
+        const bx = Math.min(w - tw - 2, x + 2), by = 10 + i * 16;
+        ctx.fillStyle = col; ctx.fillRect(bx, by, tw, 14); ctx.fillStyle = U.cssVar('--bg'); ctx.textAlign = 'left'; ctx.fillText(txt, bx + 4, by + 7.5);
+      });
+      ctx.restore();
+    }
     if (hover && hover.x >= padL && hover.x <= padL + pw) {
       const f = xf(hover.x), k = Math.max(0, Math.min(sp.avg.length - 1, Math.round(f / sp.binHz)));
       ctx.strokeStyle = U.cssVar('--ink2'); ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(hover.x + 0.5, 6); ctx.lineTo(hover.x + 0.5, 6 + ph); ctx.stroke(); ctx.setLineDash([]);
@@ -403,5 +477,5 @@
     return res;
   }
 
-  AA.panels = { infoHtml, measHtml, drawLoudChart, reportText, specHtml, specState, computeSpec, findPeaks, drawSpec, ffHtml, parseFfCheck, LOSSLESS };
+  AA.panels = { cursorBar, cursorHtml, infoHtml, measHtml, drawLoudChart, reportText, specHtml, specState, computeSpec, findPeaks, drawSpec, ffHtml, parseFfCheck, LOSSLESS };
 })(globalThis.AA = globalThis.AA || {});

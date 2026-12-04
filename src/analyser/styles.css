@@ -34,6 +34,12 @@
 /* ---- view toolbar ---- */
 .vbar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel2);border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:13px}
 .specCtl{display:contents}
+.curbar{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 16px;padding:5px 2px 1px;border-top:1px dashed var(--line);font:12px/1.5 var(--mono);color:var(--ink)}
+.curbar[hidden]{display:none}
+.curbar .cg{display:inline-flex;gap:12px;flex-wrap:wrap}
+.curbar .ci i{font-style:normal;font-weight:600;margin-right:5px;padding:0 4px;border-radius:3px;color:var(--bg)}
+.curbar .t .ci i{background:var(--focus)}.curbar .y .ci i{background:var(--warn)}.curbar .f .ci i{background:var(--good)}
+.curbar>span:not(.cg){color:var(--ink2);font-family:var(--font)}
 .specCtl[hidden]{display:none}
 .vbar label{display:inline-flex;align-items:center;gap:5px;color:var(--ink2)}
 .overview{height:46px;position:relative;border-bottom:1px solid var(--line);background:var(--lane2);cursor:pointer}

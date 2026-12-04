@@ -14,6 +14,8 @@
       this.amp = 'lin'; this.gain = 1;
       this.spec = { size: 2048, window: 'blackmanharris', scale: 'lin', range: 120, map: 'inferno' };
       this.sel = null; this.cursor = 0; this.playhead = null; this.hover = null;
+      // measuring cursors like on a scope: time A/B, level Y1/Y2 (linear amplitude), frequency F1/F2 (Hz)
+      this.curs = { on: false, a: 0, b: 0, y1: 0.5, y2: -0.5, f1: 1000, f2: 10000 };
       this.specCache = new Map(); this.specGen = 0; this.specTimer = 0;
       this.overviewCache = null;
       this.raf = 0; this.dirty = { main: true, ov: true };
@@ -26,8 +28,17 @@
     setDoc(doc) {
       this.doc = doc; this.sel = null; this.cursor = 0; this.playhead = null; this.hover = null;
       this.specCache.clear(); this.overviewCache = null;
-      if (doc) this.fit();
+      if (doc) { this.fit(); this.resetCursors(); }
       this.invalidate();
+    }
+    /** Put the time cursors at 1/3 and 2/3 of the visible range, frequency cursors at sensible values. */
+    resetCursors() {
+      if (!this.doc) return;
+      const w = this.contentW(), c = this.curs, L = this.doc.length;
+      c.a = Math.max(0, Math.min(L, Math.round(this.xToSample(GUT + w / 3))));
+      c.b = Math.max(0, Math.min(L, Math.round(this.xToSample(GUT + 2 * w / 3))));
+      const nyq = this.doc.sr / 2;
+      c.f1 = Math.min(1000, nyq * 0.25); c.f2 = Math.min(10000, nyq * 0.75);
     }
     get names() {
       const d = this.doc; if (!d) return [];
@@ -113,6 +124,16 @@
         return mid - Math.sign(v) * Math.min(1, m) * half;
       }
       return mid - Math.max(-1.02, Math.min(1.02, v * this.gain)) * half;
+    }
+
+    /** Inverse of ampToY (for dragging level cursors). */
+    yToAmp(y, ln) {
+      const mid = ln.y + ln.h / 2, half = ln.h / 2 - 3, m = (mid - y) / half;
+      if (this.amp === 'db') {
+        const a = Math.min(1, Math.abs(m)); if (a <= 0) return 0;
+        return Math.sign(m) * Math.pow(10, (a - 1) * 72 / 20);
+      }
+      return m / this.gain;
     }
 
     drawWave(ctx, ln, w, css) {
@@ -322,6 +343,7 @@
           if (this.sampleToX(sel.b) <= w) ctx.fillRect(Math.round(x2), 0, 1, h);
         }
       }
+      if (this.curs.on) this.drawCursors(ctx, w, h);
       const cx = this.sampleToX(this.cursor);
       if (cx >= GUT && cx <= w) { ctx.fillStyle = U.cssVar('--cursor'); ctx.fillRect(Math.round(cx), 0, 1, h); }
       if (this.playhead != null) {
@@ -336,6 +358,66 @@
       }
       // overview viewport
       this.drawOverviewViewport();
+    }
+
+    /* ---------- measuring cursors ---------- */
+    drawCursors(ctx, w, h) {
+      const c = this.curs, lanes = this._lanes || [];
+      const colT = U.cssVar('--focus'), colY = U.cssVar('--warn'), colF = U.cssVar('--good');
+      ctx.save();
+      ctx.font = '600 10.5px ' + U.cssVar('--mono'); ctx.textBaseline = 'middle';
+      const tag = (txt, x, y, col, align) => {
+        const tw = ctx.measureText(txt).width + 8, bx = align === 'right' ? x - tw : x;
+        ctx.fillStyle = col; ctx.fillRect(bx, y - 7, tw, 14);
+        ctx.fillStyle = U.cssVar('--bg'); ctx.textAlign = 'left'; ctx.fillText(txt, bx + 4, y + 0.5);
+      };
+      // horizontal: level cursors in waveform lanes, frequency cursors in spectrogram lanes
+      ctx.setLineDash([5, 3]); ctx.lineWidth = 1;
+      for (const ln of lanes) {
+        const items = ln.type === 'wave' ? [['Y1', this.ampToY(c.y1, ln)], ['Y2', this.ampToY(c.y2, ln)]] : [['F1', this.freqToY(c.f1, ln)], ['F2', this.freqToY(c.f2, ln)]];
+        const col = ln.type === 'wave' ? colY : colF;
+        items.forEach(([name, y0], i) => {
+          if (y0 < ln.y || y0 > ln.y + ln.h) return;
+          const y = Math.round(y0) + 0.5;
+          ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(GUT, y); ctx.lineTo(w, y); ctx.stroke();
+          // second tag sits further left so the two never cover each other
+          ctx.setLineDash([]); tag(name, w - 2 - i * 28, Math.min(ln.y + ln.h - 8, Math.max(ln.y + 8, y)), col, 'right'); ctx.setLineDash([5, 3]);
+        });
+      }
+      ctx.setLineDash([]);
+      // vertical: time cursors A and B
+      for (const [name, smp] of [['A', c.a], ['B', c.b]]) {
+        const x = this.sampleToX(smp);
+        if (x < GUT || x > w) continue;
+        ctx.fillStyle = colT; ctx.fillRect(Math.round(x), 0, 1, h);
+        tag(name, Math.round(x) + 1, 8, colT, 'left');
+      }
+      ctx.restore();
+    }
+
+    /** Which cursor is under the mouse (within a few pixels)? */
+    hitCursor(p) {
+      const c = this.curs; if (!c.on || !this.doc || p.x < GUT) return null;
+      const da = Math.abs(this.sampleToX(c.a) - p.x), db = Math.abs(this.sampleToX(c.b) - p.x);
+      if (Math.min(da, db) <= 5) return { k: db < da ? 'b' : 'a' };
+      const ln = this.laneAt(p.y); if (!ln) return null;
+      if (ln.type === 'wave') { for (const k of ['y1', 'y2']) if (Math.abs(this.ampToY(c[k], ln) - p.y) <= 5) return { k, ln }; }
+      else for (const k of ['f1', 'f2']) if (Math.abs(this.freqToY(c[k], ln) - p.y) <= 5) return { k, ln };
+      return null;
+    }
+    moveCursor(hit, p) {
+      const c = this.curs, d = this.doc;
+      if (hit.k === 'a' || hit.k === 'b') c[hit.k] = Math.round(Math.min(Math.max(this.xToSample(p.x), 0), d.length));
+      else if (hit.k[0] === 'y') c[hit.k] = Math.max(-1, Math.min(1, this.yToAmp(Math.min(Math.max(p.y, hit.ln.y), hit.ln.y + hit.ln.h), hit.ln)));
+      else c[hit.k] = Math.max(0, Math.min(d.sr / 2, this.yToFreq(Math.min(Math.max(p.y, hit.ln.y), hit.ln.y + hit.ln.h), hit.ln)));
+      this.app.onCursors && this.app.onCursors();
+      this.invalidate('ov');
+    }
+    /** Set time cursor A or B at a sample position (keys A/B). */
+    setTimeCursor(k, s) {
+      if (!this.doc) return;
+      this.curs[k] = Math.round(Math.min(Math.max(s, 0), this.doc.length));
+      this.app.onCursors && this.app.onCursors(); this.invalidate('ov');
     }
 
     /* ---------- ruler ---------- */
@@ -418,6 +500,8 @@
         ov.focus({ preventScroll: true });
         const p = pos(e); if (p.x < GUT) return;
         ov.setPointerCapture(e.pointerId);
+        const hit = this.hitCursor(p);
+        if (hit) { drag = { cur: hit }; return; }
         const s = Math.round(Math.min(Math.max(this.xToSample(p.x), 0), this.doc.length));
         if (e.shiftKey) {
           const anchor = this.sel ? (Math.abs(s - this.sel.a) < Math.abs(s - this.sel.b) ? this.sel.b : this.sel.a) : this.cursor;
@@ -428,7 +512,8 @@
       ov.addEventListener('pointermove', (e) => {
         if (!this.doc) return;
         const p = pos(e);
-        if (drag) {
+        if (drag && drag.cur) { this.moveCursor(drag.cur, p); }
+        else if (drag) {
           if (Math.abs(p.x - drag.x0) > 3) drag.moved = true;
           if (drag.moved) {
             const s = Math.round(Math.min(Math.max(this.xToSample(p.x), 0), this.doc.length));
@@ -436,12 +521,14 @@
             if (p.x > ov.clientWidth - 10) this.scrollBy(20); else if (p.x < GUT + 4) this.scrollBy(-20);
           }
         }
+        if (!drag) { const hc = this.hitCursor(p); ov.style.cursor = !hc ? '' : (hc.k === 'a' || hc.k === 'b') ? 'ew-resize' : 'ns-resize'; }
         this.hover = { x: p.x, y: p.y, lane: this.laneAt(p.y) };
         this.app.onHover && this.app.onHover(this.hover);
         this.invalidate('ov');
       });
       const end = (e) => {
         if (!drag) return;
+        if (drag.cur) { drag = null; return; }
         if (!drag.moved) { this.sel = null; this.setCursor(drag.anchor); this.app.onSelection && this.app.onSelection(null); }
         else { this.app.onSelection && this.app.onSelection(this.sel); }
         drag = null; this.invalidate('ov');

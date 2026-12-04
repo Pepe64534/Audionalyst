@@ -2,7 +2,7 @@
 (function (AA) {
   'use strict';
   const U = AA.ui, P = AA.panels, $ = U.$, t = (s, v) => AA.t(s, v), L = (s, v) => AA.L(s, v);
-  const DEFAULTS = { clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
+  const DEFAULTS = { curs: false, clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
   const MAX_OWN_PARSE = 768 * 1024 * 1024;
 
   const app = {
@@ -78,6 +78,7 @@
 
   function select(doc) {
     app.cur = doc;
+    setTimeout(updateCursors, 0);
     app.player.setDoc(doc && doc.channels && doc.status === 'bereit' ? docView(doc) : null);
     app.display.setDoc(doc && doc.channels && doc.status === 'bereit' ? docView(doc) : null);
     $('empty').style.display = doc ? 'none' : '';
@@ -268,6 +269,8 @@
         cv.onpointerleave = () => { app.specHover = null; drawSpecPane(); };
         requestAnimationFrame(updateSpecPane);
       }
+    } else if (app.tab === 'cur') {
+      pane.innerHTML = P.cursorHtml(d, app.display, app.settings);
     } else if (app.tab === 'ff') {
       pane.innerHTML = P.ffHtml(d, app);
       const b = $('bFfCheck'); if (b) b.onclick = () => ffCheck(d);
@@ -288,7 +291,30 @@
       if (el) el.innerHTML = '<table class="m"><tr><th>#</th><th>' + t('Frequenz') + '</th><th>' + t('Pegel') + '</th></tr>' + pk.map((p, i) => `<tr><td>${i + 1}</td><td>${U.num(p.hz, p.hz < 100 ? 2 : 1)} Hz</td><td>${U.db(p.db, 2)} dB</td></tr>`).join('') + '</table>';
     }, 120);
   }
-  function drawSpecPane() { const cv = $('cvSpec'); if (cv && app.specData) P.drawSpec(cv, app.specData, app.specHover); }
+  function drawSpecPane() { const cv = $('cvSpec'); if (cv && app.specData) P.drawSpec(cv, app.specData, app.specHover, app.display.curs); }
+
+  /* ---------------- measuring cursors ---------------- */
+  let curRaf = 0;
+  function updateCursors() {
+    if (curRaf) return;
+    curRaf = requestAnimationFrame(() => {
+      curRaf = 0;
+      const D = app.display, bar = $('curBar');
+      bar.hidden = !D.curs.on;
+      if (D.curs.on) bar.innerHTML = P.cursorBar(app.cur && app.cur.channels ? app.cur : null, D, app.settings);
+      if (app.tab === 'cur') renderPane();
+      if (app.tab === 'spec') drawSpecPane();
+    });
+  }
+  function toggleCursors(on) {
+    const D = app.display;
+    D.curs.on = on == null ? !D.curs.on : on;
+    app.settings.curs = D.curs.on; U.saveSettings(app.settings);
+    $('bCurs').classList.toggle('on', D.curs.on);
+    if (D.curs.on && D.doc) { const a = D.sampleToX(D.curs.a), b = D.sampleToX(D.curs.b), w = D.contentW() + AA.Display.GUT; if (a < AA.Display.GUT || a > w || b < AA.Display.GUT || b > w) D.resetCursors(); }
+    D.invalidate('ov'); updateCursors();
+  }
+  app.onCursors = updateCursors;
 
   async function ffCheck(d) {
     if (!d || app.ffState !== 'ready') return;
@@ -414,7 +440,7 @@
   }
   function onLang() {
     if (!app.display) return;
-    renderEngineState(); renderList(); renderPane(); updateLcd(); updateStatus();
+    renderEngineState(); renderList(); renderPane(); updateLcd(); updateStatus(); updateCursors();
     app.display.overviewCache = null; app.display.invalidate();
     if (app.cur) showBusy(app.cur.status !== 'bereit' && !app.cur.error ? app.cur : null);
   }
@@ -441,6 +467,8 @@
     $('bZin').onclick = () => D.zoomAt(0.5, AA.Display.GUT + D.contentW() / 2);
     $('bZout').onclick = () => D.zoomAt(2, AA.Display.GUT + D.contentW() / 2);
     $('bZfit').onclick = () => D.fit();
+    $('bCurs').onclick = () => toggleCursors();
+    if (S.curs) toggleCursors(true);
     $('bZsel').onclick = () => { if (D.sel) D.zoomTo(D.sel.a, D.sel.b); };
     $('vol').oninput = (e) => app.player.setVolume(+e.target.value);
     $('lcd').onclick = () => { const order = ['hms', 'sec', 'samples']; S.timeFmt = order[(order.indexOf(S.timeFmt) + 1) % 3]; $('setTime').value = S.timeFmt; save(); updateLcd(); updateStatus(); D.invalidate(); };
@@ -451,7 +479,7 @@
       b.onclick = () => { S.mode = D.mode = b.dataset.v; document.querySelectorAll('#segMode button').forEach(x => x.classList.toggle('on', x === b)); $('specCtl').hidden = S.mode === 'wave'; save(); D.specCache.clear(); D.invalidate(); };
     });
     $('specCtl').hidden = S.mode === 'wave';
-    const vsel = (id, key, apply, num) => { const e = $(id); e.value = String(S[key]); e.onchange = () => { S[key] = num ? +e.value : e.value; apply(S[key]); save(); D.invalidate(); }; };
+    const vsel = (id, key, apply, num) => { const e = $(id); e.value = String(S[key]); e.onchange = () => { S[key] = num ? +e.value : e.value; apply(S[key]); save(); D.invalidate(); updateCursors(); }; };
     vsel('ampScale', 'amp', v => { D.amp = v; D.gain = 1; });
     vsel('specSize', 'specSize', v => D.spec.size = v, true);
     vsel('specWin', 'specWin', v => D.spec.window = v);
@@ -501,6 +529,11 @@
       else if (k === 'f' || k === 'F') D.fit();
       else if (k === 'z' || k === 'Z') { if (D.sel) D.zoomTo(D.sel.a, D.sel.b); }
       else if (k === 'l' || k === 'L') $('bLoop').click();
+      else if ((k === 'c' || k === 'C') && !e.ctrlKey && !e.metaKey) toggleCursors();
+      else if ((k === 'a' || k === 'A' || k === 'b' || k === 'B') && !e.ctrlKey && !e.metaKey && D.curs.on) {
+        const s = D.hover && D.hover.x >= AA.Display.GUT ? D.xToSample(D.hover.x) : (D.playhead != null ? D.playhead : D.cursor);
+        D.setTimeCursor(k.toLowerCase(), s);
+      }
       else if (k === 'Escape') { D.sel = null; D.invalidate('ov'); app.onSelection(null); }
       else if (k === 'ArrowRight') D.scrollBy(D.contentW() * (e.shiftKey ? 0.5 : 0.1));
       else if (k === 'ArrowLeft') D.scrollBy(-D.contentW() * (e.shiftKey ? 0.5 : 0.1));
@@ -512,7 +545,7 @@
   }
 
   function settingsChanged(key) {
-    updateLcd(); updateStatus(); app.display.invalidate();
+    updateLcd(); updateStatus(); app.display.invalidate(); updateCursors();
     if (['clipDb', 'clipRun', 'silenceDb'].includes(key)) {
       // re-run measurements for ready docs (cheap compared to decoding)
       for (const d of app.docs) if (d.status === 'bereit' && d.channels) reanalyse(d);
