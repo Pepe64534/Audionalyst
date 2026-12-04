@@ -106,7 +106,39 @@ function vRefresh() {
   const c = vCfg(), { errs, warns } = vValidate(c);
   renderMsgs($('v_msgs'), errs, warns);
   $('v_go').disabled = !st.engineReady || st.busy || errs.length > 0;
-  vDraw(c); vPreview(c);
+  syncUI(c); vDraw(c); vPreview(c);
+}
+/* Chips instead of short drop-down lists: the <select> stays the source of truth (hidden), the chips mirror it. */
+function syncChips() {
+  document.querySelectorAll('#fv select.chipsel').forEach((sel) => {
+    let box = sel.nextElementSibling;
+    if (!box || !box.classList.contains('chips')) {
+      box = document.createElement('div'); box.className = 'chips'; box.setAttribute('role', 'radiogroup'); sel.after(box);
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('.chip'); if (!b || sel.value === b.dataset.v) return;
+        sel.value = b.dataset.v;
+        sel.dispatchEvent(new Event('change', { bubbles: true })); sel.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    const sig = [...sel.options].map(o => o.value + '=' + o.textContent).join('|');
+    if (box.dataset.sig !== sig) {
+      box.dataset.sig = sig;
+      box.innerHTML = [...sel.options].map(o => `<button type="button" class="chip" role="radio" data-v="${esc(o.value)}">${esc(o.textContent)}</button>`).join('');
+    }
+    box.querySelectorAll('.chip').forEach(b => { const on = b.dataset.v === sel.value; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  });
+}
+// short summaries in the card headers, unit text of the flash duration
+function syncUI(c) {
+  syncChips();
+  const cd = CODECS[c.codec], L = LAYOUTS[c.lay], opt = $('v_br').selectedOptions[0];
+  $('v_hsA').textContent = [c.cont.toUpperCase(), cd.label.split(' –')[0].split(' (')[0], kHzL(c.SR), opt ? opt.textContent : '', L.label].filter(Boolean).join(' · ');
+  const fpsTxt = $('v_fps').selectedOptions[0] ? $('v_fps').selectedOptions[0].textContent : '';
+  $('v_hsB').textContent = `${c.H}p · ${fpsTxt} fps · ${Number.isFinite(c.dur) ? nf(c.dur, 0) : '–'} s`;
+  const onOff = v => v ? T('an', 'on') : T('aus', 'off');
+  $('v_hsC').textContent = `${T('Infotafel', 'Info card')} ${onOff(c.slate)} · ${T('Framezähler', 'Frame counter')} ${onOff(c.cnt)} · ${T('Rauschteppich', 'Noise floor')} ${c.fl.on ? flName(c.fl) : onOff(false)}`;
+  const fl = Number.isFinite(c.flen) ? c.flen : 1;
+  $('v_flenU').textContent = T(`Frame${fl > 1 ? 's' : ''} (${nf(fl * 1000 / c.fps, 1)} ms)`, `frame${fl > 1 ? 's' : ''} (${nf(fl * 1000 / c.fps, 1)} ms)`);
 }
 function vDraw(c) {
   const svg = $('v_svg'), W = svg.clientWidth, H = svg.clientHeight;
@@ -116,21 +148,22 @@ function vDraw(c) {
   const nF = Math.max(8, Math.min(24, Math.floor(W / 26))), pre = Math.floor((nF - flen) / 2), x0 = 8, x1 = W - 8, fw = (x1 - x0) / nF;
   const msToX = ms => x0 + (ms / frameMs + pre) * fw;
   let s = `<text class="tx" x="${x0}" y="15">${T('Bild', 'Picture')}</text>`;
-  for (let i = 0; i < nF; i++) { const on = i >= pre && i < pre + flen; s += `<rect x="${x0 + i * fw + 1.5}" y="22" width="${fw - 3}" height="${H * 0.25}" class="fr${on ? ' on' : ''}"/>`; }
-  const yA = 22 + H * 0.25 + 22, amp = Math.min(40, H * 0.12), yM = yA + amp + 6;
-  s += `<text class="tx" x="${x0}" y="${yA - 8}">${T('Ton', 'Audio')}</text>`;
+  const compact = H < 140;   // small rough preview: no labels under the curve
+  for (let i = 0; i < nF; i++) { const on = i >= pre && i < pre + flen; s += `<rect x="${x0 + i * fw + 1.5}" y="20" width="${fw - 3}" height="${H * 0.28}" class="fr${on ? ' on' : ''}"/>`; }
+  const yA = 20 + H * 0.28 + 20, amp = Math.min(40, (H - yA - (compact ? 4 : 24)) / 2), yM = yA + amp + 2;
+  s += `<text class="tx" x="${x0}" y="${yA - 6}">${T('Ton', 'Audio')}</text>`;
   const xa = msToX(off), xb = msToX(off + flen * frameMs), cyc = Math.min(((c.freq || 1000) * flen * frameMs) / 1000, Math.abs(xb - xa) / 3), steps = Math.max(2, Math.round(cyc * 8));
   let p = `M${x0},${yM} L${Math.max(x0, Math.min(x1, xa))},${yM}`;
   for (let i = 0; i <= steps; i++) { const x = xa + (xb - xa) * i / steps; if (x < x0 || x > x1) continue; p += ` L${x.toFixed(1)},${(yM - Math.sin(i / steps * cyc * 2 * Math.PI) * amp).toFixed(1)}`; }
   p += ` L${Math.min(x1, Math.max(x0, xb))},${yM} L${x1},${yM}`;
   if (c.fl && c.fl.on) { const hb = Math.max(2, amp * Math.pow(10, (c.fl.lvl - 3.0103 * 0 - c.lvl) / 20) * (c.fl.type === 'sine' ? Math.SQRT2 : 3));
     s += `<rect x="${x0}" y="${(yM - hb).toFixed(1)}" width="${x1 - x0}" height="${(2 * hb).toFixed(1)}" class="bgf"/>`;
-    s += `<text x="${x1}" y="${(yA - 8).toFixed(1)}" text-anchor="end" class="tx2">${esc(T('Hintergrund: ', 'Background: ') + flName(c.fl) + ' ' + nf(c.fl.lvl, 0) + ' dBFS RMS')}</text>`; }
+    s += `<text x="${x1}" y="${(yA - 6).toFixed(1)}" text-anchor="end" class="tx2">${esc(T('Hintergrund: ', 'Background: ') + flName(c.fl) + ' ' + nf(c.fl.lvl, 0) + ' dBFS RMS')}</text>`; }
   s += `<path class="wv" d="${p}"/>`;
-  const xf = msToX(0); s += `<line x1="${xf}" y1="18" x2="${xf}" y2="${H - 18}" class="mk"/>`;
+  const xf = msToX(0); s += `<line x1="${xf}" y1="16" x2="${xf}" y2="${compact ? H - 2 : H - 18}" class="mk"/>`;
   const lab = off === 0 ? T('Blitz und Ton beginnen gleichzeitig', 'Flash and tone start together') : `${T('Ton', 'Audio')} ${off > 0 ? '+' : ''}${nf(off, 0)} ms`;
   const anc = xf > W * 0.6 ? 'end' : 'start';
-  s += `<text x="${xf + (anc === 'end' ? -8 : 8)}" y="${H - 4}" text-anchor="${anc}" class="tx">${esc(lab)}</text>`;
+  if (!compact) s += `<text x="${xf + (anc === 'end' ? -8 : 8)}" y="${H - 4}" text-anchor="${anc}" class="tx">${esc(lab)}</text>`;
   svg.innerHTML = s;
   if (ok) {
     const { N, ev } = vEvents(c), L = LAYOUTS[c.lay];

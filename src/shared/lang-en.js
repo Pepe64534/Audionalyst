@@ -175,5 +175,9 @@
     'Zeit': 'Time', 'automatisch': 'automatic', 'linear + dBFS': 'linear + dBFS', '% FS': '% FS',
     'Einheit Zeit': 'Time unit', 'Einheit Pegel': 'Level unit', 'Einheit Frequenz': 'Frequency unit',
     'Alle Cursor abgewählt. Oben Zeit, Pegel oder Frequenz anhaken.': 'All cursors deselected. Tick time, level or frequency above.',
+    // ---- A/V-sync generator, layout C ----
+    'Datei und Ton': 'File and audio', 'Ton-Codec': 'Audio codec', 'Ton auf': 'Tone on', 'Qualität': 'Quality', 'Länge': 'Length', '3 bis 1800 s': '3 to 1800 s',
+    'Blitz': 'Flash', 'alle': 'every', 'für': 'for', 'bei': 'at', 'Spitze': 'peak', 'Versatz': 'Offset', '0 = synchron · positiv = Ton später': '0 = in sync · positive = audio later',
+    'Extras': 'Extras', 'Hintergrund': 'Background', 'Art': 'Type', 'Erzeugen und prüfen': 'Generate and check', '2160p (langsam)': '2160p (slow)',
   };
 })(globalThis.AA = globalThis.AA || {});
