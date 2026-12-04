@@ -11,11 +11,9 @@
   .gmain .ggrid{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
   .gmain .set,.gmain .pic{overflow:auto;min-height:0}
   .gside{min-height:0;display:flex;flex-direction:column}
-  .gside .actions{margin-top:0}
   #v_report{flex:1;min-height:0;display:flex;flex-direction:column}
   .gside .report{flex:1;min-height:0;display:flex;flex-direction:column}
   .gside .report .rbody{flex:1;min-height:0;overflow:auto}
-  .gside .gsys{margin-top:10px}
 }
 .report.rep-empty{display:none}
 @media (min-width:1300px){.gside .report.rep-empty{display:flex}}
@@ -63,6 +61,13 @@ svg.tl{display:block;background:var(--lane2);border-radius:8px}
 .gbar i{display:block;height:100%;width:0;background:var(--wave);transition:width .2s}
 .gstatus{font-size:14px;color:var(--ink2);min-height:1.5em;margin-top:6px}
 .gsys{margin-top:18px;font-size:12px;color:var(--ink2)}
+/* right column: one box with start button, status, report and encoder line (same frame as the box on the left) */
+.gside{margin-top:14px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+@media (min-width:1300px){.gside{margin-top:0}}
+.gside .actions{margin:0;padding:16px 18px 0}
+.gside .gstatus{margin:0;padding:6px 18px 12px}
+.gside .report{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent}
+.gside .gsys{margin:0;padding:10px 18px;border-top:1px solid var(--line)}
 
 /* ---- report ---- */
 .report{margin-top:12px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
@@ -81,7 +86,9 @@ svg.tl{display:block;background:var(--lane2);border-radius:8px}
 @media (max-width:520px){.set{grid-template-columns:1fr}}
 
 /* theme "Testfile-Generator": square boxes with strong lines and a see-through timeline, as in the original */
-[data-skin^=tfg] .ggrid,[data-skin^=tfg] .report,[data-skin^=tfg] #v_report .report{border:2px solid var(--line);border-radius:0}
+[data-skin^=tfg] .ggrid,[data-skin^=tfg] .gside{border:2px solid var(--line);border-radius:0}
+[data-skin^=tfg] .gside .report{border-top:2px solid var(--line)}
+[data-skin^=tfg] .gside .gsys{border-top:2px solid var(--line)}
 [data-skin^=tfg] .pic{border-left:2px solid var(--line)}
 [data-skin^=tfg] svg.tl{background:transparent;border-radius:0}
 [data-skin^=tfg] .tl .tx,[data-skin^=tfg] .tl .tx2{fill:var(--genPicInk)}

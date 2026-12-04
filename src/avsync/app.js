@@ -309,7 +309,8 @@ function init() {
   $('v_lay').addEventListener('change', () => vOnChange('lay'));
   $('fv').addEventListener('input', ev => { if (!['v_cont', 'v_codec', 'v_lay'].includes(ev.target.id)) vRefresh(); });
   $('v_go').addEventListener('click', () => go('v'));
-  new ResizeObserver(() => { if ($('v_svg').clientWidth) { const c = vCfg(); vDraw(c); vPreview(c); } }).observe($('v_center'));
+  // redraw when the picture box or the timeline itself changes size
+  { const ro = new ResizeObserver(() => { if ($('v_svg').clientWidth) { const c = vCfg(); vDraw(c); vPreview(c); } }); ro.observe($('v_center')); ro.observe($('v_svg').parentNode); }
   vOnChange('init');
   engineState(); renderReport('v');
   loadPreviewFont().then(() => vPreview(vCfg()));

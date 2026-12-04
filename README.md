@@ -54,7 +54,7 @@ bitgenau gleich).
 - **Prüfung** nach dem Erzeugen: Streams, jedes einzelne Bild, jeder Ton, Versatz, Pegel, Frequenz,
   Stille in ungenutzten Kanälen. Erst danach wird die Datei zum Speichern angeboten.
 - Extras: Vorschau der Bilder (Infotafel, normales Bild, Blitz) und Knopf „Im Analysator öffnen“.
-- Aufbau: Eingaben und Vorschau links, Prüfbericht rechts. Auf breiten Bildschirmen füllt die Seite das Fenster; gescrollt wird nur innerhalb der Kästen.
+- Aufbau: Eingaben und Vorschau links, Knopf, Prüfbericht und Encoder-Angabe rechts in einem Kasten. Auf breiten Bildschirmen füllt die Seite das Fenster; gescrollt wird nur innerhalb der Kästen.
 
 ## Starten
 
