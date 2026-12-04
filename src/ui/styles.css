@@ -101,6 +101,8 @@ input[type=range]{accent-color:var(--wave)}
 
 /* ---- view toolbar ---- */
 .vbar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel2);border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:13px}
+.specCtl{display:contents}
+.specCtl[hidden]{display:none}
 .vbar label{display:inline-flex;align-items:center;gap:5px;color:var(--ink2)}
 .overview{height:46px;position:relative;border-bottom:1px solid var(--line);background:var(--lane2);cursor:pointer}
 .stage{position:relative;min-height:0;overflow:hidden}

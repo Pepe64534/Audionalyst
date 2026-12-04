@@ -438,8 +438,9 @@
     // view bar
     document.querySelectorAll('#segMode button').forEach(b => {
       b.classList.toggle('on', b.dataset.v === S.mode);
-      b.onclick = () => { S.mode = D.mode = b.dataset.v; document.querySelectorAll('#segMode button').forEach(x => x.classList.toggle('on', x === b)); save(); D.specCache.clear(); D.invalidate(); };
+      b.onclick = () => { S.mode = D.mode = b.dataset.v; document.querySelectorAll('#segMode button').forEach(x => x.classList.toggle('on', x === b)); $('specCtl').hidden = S.mode === 'wave'; save(); D.specCache.clear(); D.invalidate(); };
     });
+    $('specCtl').hidden = S.mode === 'wave';
     const vsel = (id, key, apply, num) => { const e = $(id); e.value = String(S[key]); e.onchange = () => { S[key] = num ? +e.value : e.value; apply(S[key]); save(); D.invalidate(); }; };
     vsel('ampScale', 'amp', v => { D.amp = v; D.gain = 1; });
     vsel('specSize', 'specSize', v => D.spec.size = v, true);

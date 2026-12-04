@@ -78,11 +78,13 @@
           <button data-v="wave">Wellenform</button><button data-v="both" class="on">Beides</button><button data-v="spec">Spektrogramm</button>
         </div>
         <label>Amplitude <select id="ampScale"><option value="lin">linear</option><option value="db">dB</option></select></label>
+        <span class="specCtl" id="specCtl">
         <label>FFT <select id="specSize"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option><option>16384</option></select></label>
         <label>Fenster <select id="specWin"><option value="hann">Hann</option><option value="blackmanharris" selected>Blackman-Harris</option><option value="hamming">Hamming</option><option value="flattop">Flat-Top</option><option value="rect">Rechteck</option></select></label>
         <label>Frequenz <select id="specScale"><option value="lin">linear</option><option value="log">log</option></select></label>
         <label>Bereich <select id="specRange"><option value="80">80 dB</option><option value="100">100 dB</option><option value="120" selected>120 dB</option><option value="140">140 dB</option><option value="160">160 dB</option></select></label>
         <label>Farben <select id="specMap"><option value="inferno">Inferno</option><option value="magma">Magma</option><option value="viridis">Viridis</option><option value="spectrum">Spektral</option><option value="gray">Grau</option></select></label>
+        </span>
       </div>
       <div class="overview" id="overview"><canvas id="cvOverview"></canvas></div>
       <div class="stage" id="stage">
