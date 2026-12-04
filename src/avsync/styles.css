@@ -1,8 +1,12 @@
 /* Generators (A/V sync, later audio): layout of the original testfile-generator.html
-   (settings left in two columns, large picture right, button and test report below), in the suite's colours. */
+   (settings left in two columns, large picture right; button and test report in a column to the right, below on narrow screens), in the suite's colours. */
 .gen{display:grid;grid-template-rows:minmax(0,1fr)}
 .gscroll{overflow:auto;min-height:0;background:var(--bg)}
 .gwrap{max-width:1280px;margin:0 auto;padding:18px 22px 32px}
+@media (min-width:1300px){
+  .gwrap{max-width:1840px;display:grid;grid-template-columns:minmax(0,2.1fr) minmax(330px,1fr);gap:20px;align-items:start}
+  .gside .actions{margin-top:0}
+}
 .ggrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 
 /* ---- settings ---- */
