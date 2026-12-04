@@ -1,11 +1,24 @@
 # Audionalyst
 
-Ein Audio-Analyser, der komplett im Browser läuft. Die Datei verlässt den Rechner nicht:
-dekodiert wird lokal mit **ffmpeg (WebAssembly)**, gemessen mit eigenem JavaScript-Code.
+Eine Sammlung von Werkzeugen zum Messen und Testen von Audio und Video, die komplett im Browser läuft,
+auch **ganz ohne Internet**. Dateien verlassen den Rechner nicht.
 
+Die Startseite zeigt die Werkzeuge als Kacheln:
+
+| Werkzeug | Stand |
+|---|---|
+| Audioanalysator | fertig |
+| Audiogenerator | kommt später |
+| Videogenerator | kommt später |
+| A/V-Sync-Testgenerator | kommt später |
+| Dolby Atmos & DTS:X (kleine Kachel) | kommt später |
+
+Sprache (Deutsch, Englisch, Automatisch) und Theme gelten für die ganze Suite und werden im Browser gespeichert.
+
+## Audioanalysator
+
+Dekodiert wird lokal mit **ffmpeg (WebAssembly)**, gemessen mit eigenem JavaScript-Code.
 Gedacht für Testzwecke, deshalb liegt der Schwerpunkt auf **genauen Messwerten**.
-
-## Was er kann
 
 - **Formate:** praktisch alles, was ffmpeg kennt, z. B. WAV/BWF/RF64, AIFF, FLAC, MP3, AAC/M4A, ALAC,
   Ogg Vorbis, Opus, WMA, AC-3, E-AC-3, DTS, APE, WavPack, sowie die Tonspur von MP4, MOV, MKV und WebM.
@@ -20,21 +33,24 @@ Gedacht für Testzwecke, deshalb liegt der Schwerpunkt auf **genauen Messwerten*
   Stille am Anfang/Ende, geschätzte obere Bandgrenze, MD5-Prüfung bei FLAC.
 - **Spektrum:** gemittelt und Max-Hold über Auswahl, sichtbaren Bereich oder ganze Datei, mit Spitzenliste.
 - **Gegenprüfung:** misst auf Knopfdruck ein zweites Mal mit ffmpeg (`ebur128`, `astats`) und zeigt die Abweichungen.
-- **Themes:** Automatisch, Hell, Dunkel, Studio, Hoher Kontrast.
+- **Themes:** Automatisch, Hell, Dunkel, Studio, Gruvbox, Dracula, Hoher Kontrast.
 
 ## Starten
 
 Voraussetzung: [Node.js](https://nodejs.org) ab Version 18.
 
 ```sh
-npm install      # lädt ffmpeg-core (ca. 31 MB)
+npm install      # lädt ffmpeg-core (ca. 31 MB) und die Schriften
 npm run build    # baut alles nach dist/
-npm run serve    # startet einen lokalen Webserver auf http://localhost:8080
 ```
 
-Dann `http://localhost:8080` im Browser öffnen und eine Datei hineinziehen.
-Ein Doppelklick auf `dist/index.html` reicht **nicht**: Browser erlauben Web Worker und WebAssembly
-nur über einen Webserver.
+Danach gibt es zwei Versionen:
+
+- **`dist/audionalyst-offline.html`**: eine einzige Datei (ca. 14 MB) mit allem drin, auch ffmpeg und den Schriften.
+  Einfach doppelklicken, läuft ohne Internet und ohne Server. Der erste Start eines Werkzeugs dauert 1 bis 2 Sekunden,
+  weil ffmpeg dabei entpackt wird.
+- **`dist/index.html`** plus Worker- und ffmpeg-Dateien: die normale Version für einen Webserver
+  (`npm run serve`, dann `http://localhost:8080`). Ein Doppelklick auf diese `index.html` reicht **nicht**.
 
 ## Tastatur
 
@@ -55,15 +71,34 @@ nur über einen Webserver.
 ## Aufbau
 
 ```
+src/suite/       Startseite, gemeinsame Kopfzeile, Umschalten zwischen den Werkzeugen
+src/shared/      gemeinsam für alle Werkzeuge: Themes, Sprachen, Grund-CSS, Helfer, Asset-Lader
+src/analyser/    der Audioanalysator (Ansicht, Panels, Wiedergabe)
 src/core/        Byte-Helfer, FFT + Fensterfunktionen, MD5, PCM-Decoder
 src/parsers/     eigene Container-Parser (WAV, AIFF, MP3, ADTS, FLAC, Ogg, MP4) für Details, die ffprobe nicht zeigt
 src/analysis/    Messungen (Pegel, True Peak, Lautheit, Spektrum, ...), reines JavaScript ohne DOM
 src/engine/      Anbindung an ffmpeg.wasm (läuft in einem Worker)
 src/workers/     Worker für ffmpeg und für die Analyse
-src/ui/          Oberfläche (HTML, CSS, Anzeige, Panels)
 build.mjs        bündelt alles nach dist/
 test/            Vergleichstests gegen ein lokal installiertes ffmpeg
 ```
+
+### Neues Theme hinzufügen
+
+In `src/shared/themes.js` ein Objekt an die Liste `THEMES` anhängen (Name auf Deutsch und Englisch,
+hell oder dunkel, und alle Farben aus `KEYS`). Es erscheint dann automatisch in der Auswahl aller Werkzeuge.
+
+### Texte und Sprachen
+
+Im Code stehen die deutschen Texte, umschlossen von `t('…')`. Die englische Übersetzung steht in
+`src/shared/lang-en.js` (deutscher Text → englischer Text). Fehlt ein Eintrag, bleibt der Text deutsch.
+
+### Neues Werkzeug
+
+Kachel in `TOOLS` in `src/suite/suite.js` auf `ready: true` setzen, eine `view.html` mit
+`<section class="view" data-view="…">` anlegen, in `build.mjs` eintragen und das Werkzeug mit
+`AA.suite.register({ id, init, show, hide, onTheme, onLang })` anmelden. Die Klassen aus
+`src/shared/base.css` (Knöpfe, Auswahlfelder, Tabellen, Dialoge) sorgen für das gleiche Aussehen.
 
 Der Code ist bewusst ohne Framework geschrieben, damit er später ohne Umbau in eine
 Desktop-App (Electron oder Tauri, Linux und Windows) passt.
@@ -84,4 +119,4 @@ npm test
 
 ## Lizenz
 
-GPL-3.0. ffmpeg.wasm (`@ffmpeg/core`) steht ebenfalls unter GPL.
+GPL-3.0. ffmpeg.wasm (`@ffmpeg/core`) steht ebenfalls unter GPL. Die Schrift IBM Plex steht unter der SIL Open Font License.

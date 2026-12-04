@@ -1,0 +1,92 @@
+<section class="view app" data-view="analyser" hidden>
+  <header class="top">
+    <button class="b primary" id="bOpen" data-t-title="Dateien öffnen (Strg+O)"><svg class="i"><use href="#i-open"/></svg><span data-t>Öffnen</span></button>
+    <span class="sep"></span>
+    <button class="b" id="bStart" data-t-title="Zum Anfang (Pos1)"><svg class="i f"><use href="#i-start"/></svg></button>
+    <button class="b" id="bPlay" data-t-title="Abspielen / Pause (Leertaste)"><svg class="i f"><use href="#i-play"/></svg></button>
+    <button class="b" id="bStop" data-t-title="Stopp"><svg class="i f"><use href="#i-stop"/></svg></button>
+    <button class="b" id="bLoop" data-t-title="Auswahl in Schleife (L)"><svg class="i"><use href="#i-loop"/></svg></button>
+    <button class="b on" id="bFollow" data-t-title="Ansicht folgt der Wiedergabe"><svg class="i"><use href="#i-follow"/></svg></button>
+    <div class="lcd" id="lcd" data-t-title="Klicken: Zeitformat wechseln">
+      <div class="meta"><div id="lcdRate">– kHz</div><div id="lcdCh">–</div></div>
+      <div class="t" id="lcdTime">0:00:00.000</div>
+    </div>
+    <span class="sep"></span>
+    <button class="b" id="bZin" data-t-title="Vergrößern (+)"><svg class="i"><use href="#i-zin"/></svg></button>
+    <button class="b" id="bZout" data-t-title="Verkleinern (−)"><svg class="i"><use href="#i-zout"/></svg></button>
+    <button class="b" id="bZsel" data-t-title="Auf Auswahl zoomen (Z)"><svg class="i"><use href="#i-zsel"/></svg></button>
+    <button class="b" id="bZfit" data-t-title="Ganze Datei (F)"><svg class="i"><use href="#i-zfit"/></svg></button>
+    <span class="grow"></span>
+    <label class="vol" data-t-title="Lautstärke (nur Wiedergabe, beeinflusst keine Messung)"><svg class="i"><use href="#i-vol"/></svg><input type="range" id="vol" min="0" max="1" step="0.01" value="0.8" data-t-aria="Lautstärke"></label>
+    <button class="b" id="bSettings" data-t-title="Einstellungen"><svg class="i"><use href="#i-gear"/></svg></button>
+  </header>
+
+  <div class="main">
+    <aside class="files">
+      <div class="fh"><h2 data-t>Geöffnete Dateien</h2>
+        <button class="b" id="bAdd" data-t-title="Datei hinzufügen"><svg class="i"><use href="#i-plus"/></svg></button>
+      </div>
+      <div class="flist" id="flist" role="listbox" data-t-aria="Geöffnete Dateien"></div>
+      <div class="fhint" id="engineState"></div>
+    </aside>
+
+    <section class="center">
+      <div class="vbar">
+        <div class="seg" id="segMode" role="group" data-t-aria="Ansicht">
+          <button data-v="wave" data-t>Wellenform</button><button data-v="both" class="on" data-t>Beides</button><button data-v="spec" data-t>Spektrogramm</button>
+        </div>
+        <label><span data-t>Amplitude</span> <select id="ampScale"><option value="lin" data-t>linear</option><option value="db">dB</option></select></label>
+        <span class="specCtl" id="specCtl">
+        <label>FFT <select id="specSize"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option><option>16384</option></select></label>
+        <label><span data-t>Fenster</span> <select id="specWin"><option value="hann">Hann</option><option value="blackmanharris" selected>Blackman-Harris</option><option value="hamming">Hamming</option><option value="flattop">Flat-Top</option><option value="rect" data-t>Rechteck</option></select></label>
+        <label><span data-t>Frequenz</span> <select id="specScale"><option value="lin" data-t>linear</option><option value="log">log</option></select></label>
+        <label><span data-t>Bereich</span> <select id="specRange"><option value="80">80 dB</option><option value="100">100 dB</option><option value="120" selected>120 dB</option><option value="140">140 dB</option><option value="160">160 dB</option></select></label>
+        <label><span data-t>Farben</span> <select id="specMap"><option value="inferno">Inferno</option><option value="magma">Magma</option><option value="viridis">Viridis</option><option value="spectrum" data-t>Spektral</option><option value="gray" data-t>Grau</option></select></label>
+        </span>
+      </div>
+      <div class="overview" id="overview"><canvas id="cvOverview"></canvas></div>
+      <div class="stage" id="stage">
+        <canvas id="cvMain"></canvas>
+        <canvas id="cvOv" class="ov" tabindex="0" data-t-aria="Signalansicht"></canvas>
+        <div class="empty" id="empty">
+          <div class="drop">
+            <svg class="i big"><use href="#i-wave"/></svg>
+            <h1 data-t>Audiodatei hierher ziehen</h1>
+            <p data-t>Die Datei bleibt auf deinem Rechner. Dekodiert und gemessen wird lokal im Browser.</p>
+            <button class="b primary" id="bOpen2"><svg class="i"><use href="#i-open"/></svg><span data-t>Datei öffnen</span></button>
+            <div class="fmts">WAV · AIFF · FLAC · MP3 · AAC/M4A · ALAC · OGG/Vorbis · Opus · WMA · AC-3 · DTS · APE · WavPack · MP4 · MOV · MKV · WebM</div>
+          </div>
+        </div>
+      </div>
+      <div class="ruler"><canvas id="cvRuler"></canvas></div>
+      <div class="status" id="status"><span><span data-t>Cursor</span> <b id="stCursor">–</b></span><span><span data-t>Maus</span> <b id="stHover">–</b></span><span><span data-t>Auswahl</span> <b id="stSel">–</b></span><span><span data-t>Zoom</span> <b id="stZoom">–</b></span></div>
+    </section>
+
+    <aside class="side">
+      <div class="tabs" role="tablist">
+        <button class="tab on" role="tab" data-tab="info" data-t>Info</button>
+        <button class="tab" role="tab" data-tab="meas" data-t>Messwerte</button>
+        <button class="tab" role="tab" data-tab="spec" data-t>Spektrum</button>
+        <button class="tab" role="tab" data-tab="ff">ffmpeg</button>
+      </div>
+      <div class="pane" id="pane"></div>
+    </aside>
+  </div>
+
+  <div class="busy" id="busy"><div class="box"><div id="busyText"></div><div class="pb"><i id="busyBar"></i></div><div class="note" id="busySub"></div></div></div>
+
+  <div class="dlg" id="dlgSettings" role="dialog" aria-modal="true" aria-labelledby="setTitle"><div class="box">
+    <h2 id="setTitle" data-t>Einstellungen</h2>
+    <div class="f">
+      <label for="setClipDb" data-t>Clipping-Schwelle (dBFS)</label><input type="number" id="setClipDb" step="0.01" max="0" min="-6" value="-0.01">
+      <label for="setClipRun" data-t>Clipping: min. aufeinanderfolgende Samples</label><input type="number" id="setClipRun" step="1" min="1" max="100" value="3">
+      <label for="setRms" data-t>RMS-Bezug</label><select id="setRms"><option value="plain" data-t>Sinus = −3,01 dB (mathematisch)</option><option value="aes17" data-t>AES17: Sinus = 0 dB (+3,01 dB)</option></select>
+      <label for="setTime" data-t>Zeitformat</label><select id="setTime"><option value="hms">h:mm:ss.mmm</option><option value="sec" data-t>Sekunden</option><option value="samples" data-t>Samples</option></select>
+      <label for="setSilence" data-t>Stille-Schwelle Anfang/Ende (dBFS)</label><input type="number" id="setSilence" step="1" max="0" min="-140" value="-60">
+      <label for="setMaxMin" data-t>Max. Dekodierlänge (Minuten, Speicherschutz)</label><input type="number" id="setMaxMin" step="5" min="1" max="600" value="90">
+    </div>
+    <p class="note" data-t>Messwerte werden nach einer Änderung neu berechnet. Einstellungen werden in diesem Browser gespeichert.</p>
+    <div class="row" style="justify-content:flex-end"><button class="b solid" id="setClose" data-t>Schließen</button></div>
+  </div></div>
+  <input type="file" id="fileInput" multiple hidden>
+</section>

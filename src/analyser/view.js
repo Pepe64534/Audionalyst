@@ -79,6 +79,7 @@
       if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
     }
     draw() {
+      if (!this.cvMain.offsetParent) return; // view hidden (other tool open): redrawn by the ResizeObserver when shown
       if (this.dirty.main) { this.drawMain(); this.drawRuler(); this.drawOverview(); this.app.onViewChanged && this.app.onViewChanged(); }
       this.drawOverlay();
       this.dirty.main = false; this.dirty.ov = false;
@@ -121,7 +122,7 @@
       ctx.fillStyle = css.lane; ctx.fillRect(GUT, ln.y, w - GUT, ln.h);
       ctx.fillStyle = css.panel2; ctx.fillRect(0, ln.y, GUT - 1, ln.h);
       // grid + scale labels
-      const marks = this.amp === 'db' ? [[1, '0'], [0.5012, '−6'], [0.2512, '−12'], [0.0631, '−24'], [0.004, '−48']] : [[1, '1,0'], [0.5, '0,5']];
+      const marks = this.amp === 'db' ? [[1, '0'], [0.5012, '−6'], [0.2512, '−12'], [0.0631, '−24'], [0.004, '−48']] : [[1, U.num(1, 1)], [0.5, U.num(0.5, 1)]];
       ctx.fillStyle = css.grid;
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       for (const [v, label] of marks) {

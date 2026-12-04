@@ -1,7 +1,7 @@
 /* ISO-BMFF parser: MP4, M4A, M4B, MOV, 3GP. Audio + video track specs, iTunes tags, gapless info. */
 (function (AA) {
   'use strict';
-  const B = AA.bytes;
+  const B = AA.bytes, L = (s, v) => AA.L(s, v);
 
   const CONTAINERS = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'udta', 'edts', 'dinf', 'ilst', 'mvex', 'moof', 'traf', 'tref', 'sinf', 'schi']);
 
@@ -205,20 +205,20 @@
     });
 
     if (ftyp) {
-      info.extra.push(['Brand', ftyp.major + ' (kompatibel: ' + ftyp.compat.join(', ') + ')']);
+      info.extra.push(['Brand', L('{m} (kompatibel: {c})', { m: ftyp.major, c: ftyp.compat.join(', ') })]);
       const m = ftyp.major.trim();
-      info.container = m === 'qt' ? 'QuickTime (MOV)' : m === 'M4A' ? 'MP4 (M4A)' : m === 'M4B' ? 'MP4 (M4B Hörbuch)' : /^3g/.test(m) ? '3GP' : 'MP4';
+      info.container = m === 'qt' ? 'QuickTime (MOV)' : m === 'M4A' ? 'MP4 (M4A)' : m === 'M4B' ? L('MP4 (M4B Hörbuch)') : /^3g/.test(m) ? '3GP' : 'MP4';
     }
-    if (fragmented) info.extra.push(['Fragmentiert', 'ja (moof)']);
+    if (fragmented) info.extra.push(['Fragmentiert', L('ja (moof)')]);
     for (const k in freeForm) info.tags[k] = freeForm[k];
 
     const audio = info.tracks.filter(t => t.kind === 'audio');
     const video = info.tracks.filter(t => t.kind === 'video');
     if (!audio.length) {
-      if (video.length) info.warnings.push('Keine Tonspur in der Datei.');
-      else throw new Error('Keine Audio- oder Videospur gefunden');
+      if (video.length) info.warnings.push(L('Keine Tonspur in der Datei.'));
+      else throw new Error(AA.t('Keine Audio- oder Videospur gefunden'));
     }
-    if (audio.length > 1) info.extra.push(['Tonspuren', audio.length + ' (analysiert wird die erste)']);
+    if (audio.length > 1) info.extra.push(['Tonspuren', L('{n} (angezeigt wird die gewählte)', { n: audio.length })]);
     info.audioTracks = audio.map(describeAudio);
 
     const a = audio[0];
@@ -229,12 +229,12 @@
       const f = freeForm.iTunSMPB.trim().split(/\s+/).map(x => parseInt(x, 16));
       if (f.length >= 4) {
         info.encoderDelay = f[1]; info.encoderPadding = f[2];
-        info.extra.push(['iTunSMPB Delay / Padding', f[1] + ' / ' + f[2] + ' Samples']);
+        info.extra.push(['iTunSMPB Delay / Padding', L('{a} / {b} Samples', { a: f[1], b: f[2] })]);
         if (f[3]) { info.totalSamples = f[3]; info.duration = f[3] / info.sampleRate; }
       }
     } else if (a && a.edits.length) {
       const ed = a.edits.find(x => x.mediaTime >= 0);
-      if (ed && ed.mediaTime > 0) { info.encoderDelay = Math.round(ed.mediaTime * info.sampleRate / a.timescale); info.extra.push(['Edit-List Priming', info.encoderDelay + ' Samples']); }
+      if (ed && ed.mediaTime > 0) { info.encoderDelay = Math.round(ed.mediaTime * info.sampleRate / a.timescale); info.extra.push(['Edit-List Priming', L('{n} Samples', { n: info.encoderDelay })]); }
       if (ed && ed.dur && movie.timescale) {
         const pres = ed.dur / movie.timescale;
         info.totalSamples = Math.round(pres * info.sampleRate);
@@ -267,7 +267,7 @@
         const name = AA.aacObjectTypes[e.asc.aot] || 'MPEG-4 Audio AOT ' + e.asc.aot;
         r.codec = name; r.codecShort = 'AAC'; r.profile = name;
         r.ascSampleRate = e.asc.sampleRate;
-        if (e.asc.sbr) { r.sbr = true; r.sampleRate = e.asc.extRate || e.asc.sampleRate * 2; r.extra.push(['AAC Kern-Samplerate', e.asc.sampleRate + ' Hz (SBR → ' + r.sampleRate + ' Hz)']); }
+        if (e.asc.sbr) { r.sbr = true; r.sampleRate = e.asc.extRate || e.asc.sampleRate * 2; r.extra.push(['AAC Kern-Samplerate', L('{a} Hz (SBR → {b} Hz)', { a: e.asc.sampleRate, b: r.sampleRate })]); }
         else if (e.asc.sampleRate) r.sampleRate = e.asc.sampleRate;
         if (e.asc.channelConfig) r.channels = e.asc.channelConfig === 7 ? 8 : e.asc.channelConfig;
         r.ascBytes = e.ascBytes;
@@ -277,7 +277,7 @@
     }
     if (t.alac) { r.bitDepth = t.alac.bits; r.sampleRate = t.alac.rate || r.sampleRate; r.channels = t.alac.channels || r.channels; }
     if (t.flac) { r.bitDepth = t.flac.bits; r.sampleRate = t.flac.rate; }
-    if (t.opus) { r.sampleRate = 48000; r.encoderDelay = t.opus.preSkip; r.originalSampleRate = t.opus.inRate; r.extra.push(['Opus Pre-Skip', t.opus.preSkip + ' Samples']); }
+    if (t.opus) { r.sampleRate = 48000; r.encoderDelay = t.opus.preSkip; r.originalSampleRate = t.opus.inRate; r.extra.push(['Opus Pre-Skip', L('{n} Samples', { n: t.opus.preSkip })]); }
     if (r.lossless && !r.bitDepth && t.sampleSize) r.bitDepth = t.sampleSize;
     if (t.ac3) { const lay = ['1+1', '1/0', '2/0', '3/0', '2/1', '3/1', '2/2', '3/2'][t.ac3.acmod]; r.channelLayout = lay + (t.ac3.lfe ? ' + LFE' : ''); }
     // exact sample count from stts (in media timescale == sample rate for audio usually)
@@ -288,8 +288,8 @@
     }
     r.packets = t.sampleCount;
     if (t.sampleBytes && r.duration) { r.bitrate = t.sampleBytes * 8 / r.duration; r.streamBytes = t.sampleBytes; }
-    if (t.sttsDeltas.size === 1) r.extra.push(['Frames', t.sampleCount.toLocaleString('de-DE') + ' × ' + [...t.sttsDeltas][0] + ' Samples']);
-    else r.extra.push(['Frames', t.sampleCount.toLocaleString('de-DE')]);
+    if (t.sttsDeltas.size === 1) r.extra.push(['Frames', L('{n} × {s} Samples', { n: t.sampleCount, s: [...t.sttsDeltas][0] })]);
+    else r.extra.push(['Frames', L('{n}', { n: t.sampleCount })]);
     if (t.btrt && t.btrt.avg && !r.bitrateNominal) r.bitrateNominal = t.btrt.avg;
     r.bitrateMode = r.lossless ? 'VBR' : (t.esds && t.esds.maxBitrate && t.esds.avgBitrate && t.esds.maxBitrate === t.esds.avgBitrate ? 'CBR' : 'VBR');
     r.trackId = t.id;

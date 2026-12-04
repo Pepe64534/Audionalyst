@@ -1,7 +1,7 @@
 /* Side panel: Info, Messwerte, Spektrum, ffmpeg. Values from files are always escaped. */
 (function (AA) {
   'use strict';
-  const U = AA.ui, M = AA.measure, esc = U.esc;
+  const U = AA.ui, M = AA.measure, esc = U.esc, t = (s, v) => AA.t(s, v), T = (x) => AA.T(x);
 
   const LOSSLESS = /^(pcm_|flac|alac|wavpack|ape|tta|mlp|truehd|shorten|tak|wmalossless|dsd_|s302m|als)/;
   const LAYOUTS = {
@@ -17,14 +17,15 @@
     return null;
   }
   AA.layoutNames = layoutNames;
-  AA.shortNames = (names, n) => names && names.length === 1 ? ['Mono'] : names ? names.map(x => SHORT[x] || x) : Array.from({ length: n }, (_, i) => 'K' + (i + 1));
+  AA.shortNames = (names, n) => names && names.length === 1 ? ['Mono'] : names ? names.map(x => SHORT[x] || x) : Array.from({ length: n }, (_, i) => t('K{n}', { n: i + 1 }));
 
   const rate = (s) => { if (!s || s === '0/0') return null; const [a, b] = s.split('/').map(Number); return b ? a / b : a; };
-  const kv = (rows) => '<table class="kv">' + rows.filter(r => r && r[1] != null && r[1] !== '' && r[1] !== '–').map(r => `<tr><td>${esc(r[0])}</td><td class="${r[2] || ''}">${r[3] ? r[1] : esc(r[1])}</td></tr>`).join('') + '</table>';
+  // rows: [label (German, translated here), value (string, number or lazy text), css class, value is trusted HTML]
+  const kv = (rows) => '<table class="kv">' + rows.filter(r => r && r[1] != null && r[1] !== '' && r[1] !== '–').map(r => `<tr><td>${esc(t(r[0]))}</td><td class="${r[2] || ''}">${r[3] ? r[1] : esc(T(r[1]))}</td></tr>`).join('') + '</table>';
 
   /* ================= INFO ================= */
   function infoHtml(doc) {
-    if (!doc) return '<p class="note">Noch keine Datei geöffnet.</p>';
+    if (!doc) return '<p class="note">' + t('Noch keine Datei geöffnet.') + '</p>';
     const p = doc.probe || {}, f = p.format || {}, own = doc.own || {};
     const streams = p.streams || [];
     const audio = streams.filter(s => s.codec_type === 'audio');
@@ -34,12 +35,12 @@
     let h = '';
 
     // ---- file ----
-    const fmtName = own.container && !own.error ? own.container : (f.format_long_name || f.format_name);
-    h += '<h3>Datei</h3>' + kv([
+    const fmtName = own.container && !own.error ? T(own.container) : (f.format_long_name || f.format_name);
+    h += '<h3>' + t('Datei') + '</h3>' + kv([
       ['Name', doc.name], ['Größe', U.bytes(doc.size)], ['Container', fmtName + (f.format_name ? ' (' + f.format_name + ')' : '')],
       ['Dauer', doc.length ? U.time(doc.length / doc.sr, 'hms', doc.sr) + ' (' + U.num(doc.length / doc.sr, 3) + ' s)' : (f.duration ? U.time(+f.duration, 'hms') : '–')],
       ['Gesamtbitrate', f.bit_rate ? U.kbps(+f.bit_rate) : (doc.size && f.duration ? U.kbps(doc.size * 8 / f.duration) : '–')],
-      ['Streams', [audio.length + ' Audio', video.length ? video.length + ' Video' : '', other.length ? other.length + ' weitere' : ''].filter(Boolean).join(', ')],
+      ['Streams', [t('{n} Audio', { n: audio.length }), video.length ? t('{n} Video', { n: video.length }) : '', other.length ? t('{n} weitere', { n: other.length }) : ''].filter(Boolean).join(', ')],
       ['Kapitel', p.chapters && p.chapters.length ? String(p.chapters.length) : null],
     ]);
 
@@ -50,27 +51,27 @@
       if (lossless) {
         const b = +(a.bits_per_raw_sample || 0) || +(a.bits_per_sample || 0) || own.bitDepth;
         bits = b ? b + ' bit' + (a.sample_fmt ? ' (' + a.sample_fmt + ')' : '') : '–';
-      } else bits = 'verlustbehaftet, keine feste Bittiefe';
+      } else bits = t('verlustbehaftet, keine feste Bittiefe');
       const measuredBr = own.bitrate && !own.error ? own.bitrate : null;
       const brTag = a.tags && (a.tags.BPS || a.tags['BPS-eng']);
       const layoutTxt = (a.channel_layout || own.channelLayout || '') + (doc.chNames ? ' · ' + AA.shortNames(doc.chNames).join(' ') : '');
-      const sel = audio.length > 1 ? `<div class="row"><label>Tonspur <select id="selStream">${audio.map((s, i) => `<option value="${i}" ${i === (doc.audioIndex || 0) ? 'selected' : ''}>#${i + 1}: ${esc(s.codec_name)} ${esc((s.tags && s.tags.language) || '')}</option>`).join('')}</select></label></div>` : '';
-      h += `<h3>Audio${audio.length > 1 ? ' (Spur ' + ((doc.audioIndex || 0) + 1) + ' von ' + audio.length + ')' : ''}</h3>` + sel + kv([
-        ['Codec', (own.codec && !own.error ? own.codec : (a.codec_long_name || a.codec_name)) + (a.codec_name ? ' [' + a.codec_name + ']' : '')],
-        ['Profil', a.profile || own.profile],
+      const sel = audio.length > 1 ? `<div class="row"><label>${t('Tonspur')} <select id="selStream">${audio.map((s, i) => `<option value="${i}" ${i === (doc.audioIndex || 0) ? 'selected' : ''}>#${i + 1}: ${esc(s.codec_name)} ${esc((s.tags && s.tags.language) || '')}</option>`).join('')}</select></label></div>` : '';
+      h += `<h3>Audio${audio.length > 1 ? ' ' + t('(Spur {a} von {b})', { a: (doc.audioIndex || 0) + 1, b: audio.length }) : ''}</h3>` + sel + kv([
+        ['Codec', (own.codec && !own.error ? T(own.codec) : (a.codec_long_name || a.codec_name)) + (a.codec_name ? ' [' + a.codec_name + ']' : '')],
+        ['Profil', a.profile || T(own.profile)],
         ['Encoder', own.encoder || (a.tags && (a.tags.encoder || a.tags.ENCODER)) || (f.tags && (f.tags.encoder || f.tags.ENCODER))],
         ['Samplerate', a.sample_rate ? U.hz(+a.sample_rate) : own.sampleRate ? U.hz(own.sampleRate) : '–'],
         ['Kanäle', (a.channels || own.channels) + (layoutTxt ? ' (' + layoutTxt + ')' : '')],
         ['Bittiefe', bits],
         ['Bitrate (gemessen)', measuredBr ? U.kbps(measuredBr) : null],
-        ['Bitrate (Stream-Angabe)', a.bit_rate ? U.kbps(+a.bit_rate) : brTag ? U.kbps(+brTag) + ' (Tag)' : own.bitrateNominal ? U.kbps(own.bitrateNominal) + ' (nominal)' : null],
-        ['Bitraten-Modus', own.bitrateMode && !own.error ? own.bitrateMode : null],
+        ['Bitrate (Stream-Angabe)', a.bit_rate ? U.kbps(+a.bit_rate) : brTag ? U.kbps(+brTag) + ' (Tag)' : own.bitrateNominal ? U.kbps(own.bitrateNominal) + ' ' + t('(nominal)') : null],
+        ['Bitraten-Modus', own.bitrateMode && !own.error ? T(own.bitrateMode) : null],
         ['Samples (laut Container)', own.totalSamples ? U.int(own.totalSamples) : a.duration_ts && a.time_base === '1/' + a.sample_rate ? U.int(+a.duration_ts) : null],
-        ['Encoder-Delay / Padding', own.encoderDelay != null ? own.encoderDelay + ' / ' + (own.encoderPadding != null ? own.encoderPadding : '–') + ' Samples' : (a.initial_padding ? a.initial_padding + ' Samples Delay' : null)],
+        ['Encoder-Delay / Padding', own.encoderDelay != null ? t('{a} / {b} Samples', { a: own.encoderDelay, b: own.encoderPadding != null ? own.encoderPadding : '–' }) : (a.initial_padding ? t('{n} Samples Delay', { n: +a.initial_padding }) : null)],
         ['Sprache', a.tags && a.tags.language],
         ['Titel der Spur', a.tags && a.tags.title],
       ]);
-      if (own.extra && own.extra.length && !own.error) h += '<details open><summary>Container-Details</summary>' + kv(own.extra.map(r => [r[0], String(r[1])])) + '</details>';
+      if (own.extra && own.extra.length && !own.error) h += '<details open><summary>' + t('Container-Details') + '</summary>' + kv(own.extra.map(r => [r[0], r[1]])) + '</details>';
     }
 
     // ---- video ----
@@ -83,19 +84,19 @@
       const rot = (v.side_data_list || []).find(s => s.rotation != null);
       const vbits = v.bits_per_raw_sample || (own4 && own4.bitDepth) || (v.pix_fmt && /10/.test(v.pix_fmt) ? 10 : v.pix_fmt && /12/.test(v.pix_fmt) ? 12 : v.pix_fmt ? 8 : null);
       const brTag = v.tags && (v.tags.BPS || v.tags['BPS-eng']);
-      h += `<h3>Video${video.length > 1 ? ' ' + (i + 1) : ''}</h3>` + kv([
+      h += `<h3>${t('Video')}${video.length > 1 ? ' ' + (i + 1) : ''}</h3>` + kv([
         ['Codec', (v.codec_long_name || v.codec_name) + ' [' + v.codec_name + ']'],
-        ['Profil / Level', [v.profile, v.level != null && v.level > 0 ? 'Level ' + (v.codec_name === 'h264' ? (v.level / 10).toFixed(1) : v.codec_name === 'hevc' ? (v.level / 30).toFixed(1) : v.level) : ''].filter(Boolean).join(' · ') || (own4 && own4.profile)],
-        ['Auflösung', v.width + ' × ' + v.height + (v.coded_width && (v.coded_width !== v.width || v.coded_height !== v.height) ? ' (kodiert ' + v.coded_width + ' × ' + v.coded_height + ')' : '')],
+        ['Profil / Level', [v.profile, v.level != null && v.level > 0 ? t('Level') + ' ' + (v.codec_name === 'h264' ? (v.level / 10).toFixed(1) : v.codec_name === 'hevc' ? (v.level / 30).toFixed(1) : v.level) : ''].filter(Boolean).join(' · ') || (own4 && own4.profile)],
+        ['Auflösung', v.width + ' × ' + v.height + (v.coded_width && (v.coded_width !== v.width || v.coded_height !== v.height) ? ' ' + t('(kodiert {w} × {h})', { w: v.coded_width, h: v.coded_height }) : '')],
         ['Seitenverhältnis', [v.display_aspect_ratio && v.display_aspect_ratio !== '0:1' ? 'DAR ' + v.display_aspect_ratio : '', v.sample_aspect_ratio && v.sample_aspect_ratio !== '1:1' && v.sample_aspect_ratio !== '0:1' ? 'SAR ' + v.sample_aspect_ratio : ''].filter(Boolean).join(', ')],
-        ['Bildrate', fps ? U.num(fps, 3) + ' fps' + (v.avg_frame_rate && v.avg_frame_rate !== '0/0' ? ' (' + v.avg_frame_rate + ')' : '') + (vfr || (own4 && own4.vfr) ? ', variabel (VFR)' : ', konstant') : null],
-        ['Bitrate', v.bit_rate ? U.kbps(+v.bit_rate) : brTag ? U.kbps(+brTag) + ' (Tag)' : own4 && own4.bitrate ? U.kbps(own4.bitrate) + ' (gemessen)' : null],
+        ['Bildrate', fps ? U.num(fps, 3) + ' fps' + (v.avg_frame_rate && v.avg_frame_rate !== '0/0' ? ' (' + v.avg_frame_rate + ')' : '') + (vfr || (own4 && own4.vfr) ? ', ' + t('variabel (VFR)') : ', ' + t('konstant')) : null],
+        ['Bitrate', v.bit_rate ? U.kbps(+v.bit_rate) : brTag ? U.kbps(+brTag) + ' (Tag)' : own4 && own4.bitrate ? U.kbps(own4.bitrate) + ' ' + t('(gemessen)') : null],
         ['Frames', v.nb_frames ? U.int(+v.nb_frames) : own4 && own4.frames ? U.int(own4.frames) : null],
         ['Pixelformat', v.pix_fmt],
         ['Bittiefe', vbits ? vbits + ' bit' : null],
         ['Farbe', [v.color_range && v.color_range !== 'unknown' ? (v.color_range === 'tv' ? 'Limited' : v.color_range === 'pc' ? 'Full' : v.color_range) : '', v.color_space, v.color_primaries && 'Prim. ' + v.color_primaries, v.color_transfer && 'Transfer ' + v.color_transfer].filter(x => x && !/unknown/.test(x)).join(' · ') || (own4 && own4.color)],
         ['HDR / Seitendaten', hdr || (/smpte2084|arib-std-b67/.test(v.color_transfer || '') ? (v.color_transfer === 'smpte2084' ? 'PQ (HDR10)' : 'HLG') : null)],
-        ['Abtastung', v.field_order && v.field_order !== 'unknown' ? (v.field_order === 'progressive' ? 'progressiv' : 'interlaced (' + v.field_order + ')') : null],
+        ['Abtastung', v.field_order && v.field_order !== 'unknown' ? (v.field_order === 'progressive' ? t('progressiv') : 'interlaced (' + v.field_order + ')') : null],
         ['Rotation', rot ? rot.rotation + '°' : (v.tags && v.tags.rotate ? v.tags.rotate + '°' : null)],
         ['Dauer', v.duration ? U.time(+v.duration, 'hms') : (v.tags && v.tags.DURATION) || null],
         ['Encoder', (v.tags && (v.tags.encoder || v.tags.ENCODER)) || (own4 && own4.encoderName)],
@@ -104,7 +105,7 @@
     });
 
     if (other.length) {
-      h += '<h3>Weitere Streams</h3>' + kv(other.map(s => [`#${s.index} ${s.codec_type}`, (s.codec_long_name || s.codec_name || '?') + (s.tags && s.tags.language ? ' (' + s.tags.language + ')' : '') + (s.disposition && s.disposition.attached_pic ? ' – Coverbild' : '')]));
+      h += '<h3>' + t('Weitere Streams') + '</h3>' + kv(other.map(s => [`#${s.index} ${s.codec_type}`, (s.codec_long_name || s.codec_name || '?') + (s.tags && s.tags.language ? ' (' + s.tags.language + ')' : '') + (s.disposition && s.disposition.attached_pic ? ' – ' + t('Coverbild') : '')]));
     }
 
     // ---- tags ----
@@ -116,30 +117,30 @@
       seen.add(key); tags[k] = v;
     }
     const tk = Object.keys(tags);
-    if (tk.length) h += '<h3>Tags</h3>' + kv(tk.map(k => [k, tags[k]]));
+    if (tk.length) h += '<h3>' + t('Tags') + '</h3>' + kv(tk.map(k => [k, tags[k]]));
 
     // ---- decode ----
     if (doc.decode) {
       const exp = own.totalSamples && !own.error ? own.totalSamples : null;
       const diff = exp != null ? doc.length - exp : null;
-      h += '<h3>Dekodierung</h3>' + kv([
-        ['Decoder', doc.decode.engine],
-        ['Ausgabe', '32-bit Float planar, ' + U.hz(doc.sr) + ', ' + doc.channels.length + ' Kanäle'],
-        ['Resampling / Remix', 'keines'],
+      h += '<h3>' + t('Dekodierung') + '</h3>' + kv([
+        ['Decoder', T(doc.decode.engine)],
+        ['Ausgabe', t('32-bit Float planar, {sr}, {n} Kanäle', { sr: U.hz(doc.sr), n: doc.channels.length })],
+        ['Resampling / Remix', t('keines')],
         ['Dekodierte Samples', U.int(doc.length)],
-        ['Abweichung zum Container', diff == null ? null : diff === 0 ? '<span class="ok">0 Samples, exakt</span>' : `<span class="warn">${diff > 0 ? '+' : ''}${U.int(diff)} Samples (${U.num(diff / doc.sr * 1000, 2)} ms)</span>`, '', true],
-        ['Dauer gekürzt', doc.decode.truncated ? 'ja, auf ' + doc.decode.truncated + ' Minuten (Einstellungen)' : null],
+        ['Abweichung zum Container', diff == null ? null : diff === 0 ? '<span class="ok">' + t('0 Samples, exakt') + '</span>' : `<span class="warn">${diff > 0 ? '+' : ''}${U.int(diff)} Samples (${U.num(diff / doc.sr * 1000, 2)} ms)</span>`, '', true],
+        ['Dauer gekürzt', doc.decode.truncated ? t('ja, auf {n} Minuten (Einstellungen)', { n: doc.decode.truncated }) : null],
       ]);
     }
-    const warn = [].concat(own.warnings || [], own.error ? ['Eigener Parser: ' + own.error] : [], doc.warnings || []);
-    if (warn.length) h += '<h3>Hinweise</h3><ul class="wlist">' + warn.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul>';
+    const warn = [].concat(own.warnings || [], own.error ? [t('Eigener Parser: {e}', { e: own.error })] : [], doc.warnings || []);
+    if (warn.length) h += '<h3>' + t('Hinweise') + '</h3><ul class="wlist">' + warn.map(w => '<li>' + esc(T(w)) + '</li>').join('') + '</ul>';
     return h;
   }
 
   /* ================= MEASUREMENTS ================= */
   function measHtml(doc, scope, settings) {
-    if (!doc) return '<p class="note">Noch keine Datei geöffnet.</p>';
-    if (!doc.analysis) return '<p class="note">Messung läuft …</p>';
+    if (!doc) return '<p class="note">' + t('Noch keine Datei geöffnet.') + '</p>';
+    if (!doc.analysis) return '<p class="note">' + t('Messung läuft …') + '</p>';
     const hasSel = !!doc.selRange;
     const r = scope === 'sel' && doc.selAnalysis ? doc.selAnalysis : doc.analysis;
     const isSel = r === doc.selAnalysis;
@@ -149,63 +150,63 @@
     const L = r.loudness, lv = r.levels, tp = r.truePeak;
     const maxTp = Math.max(...tp.map(t => t.truePeakDb));
     const cls = (v, warnAt, badAt) => v >= badAt ? 'bad' : v >= warnAt ? 'warn' : '';
-    let h = `<div class="row"><div class="seg" id="segScope"><button data-s="file" class="${!isSel ? 'on' : ''}">Ganze Datei</button><button data-s="sel" class="${isSel ? 'on' : ''}" ${hasSel ? '' : 'disabled title="Erst einen Bereich markieren"'}>Auswahl</button></div>
-      <span class="grow"></span><button class="b solid" id="bCopyReport" title="Messbericht als Text kopieren"><svg class="i"><use href="#i-copy"/></svg>Kopieren</button></div>`;
-    if (isSel) h += `<p class="note">Auswahl ${U.time(doc.selRange.a / sr, fmt, sr)} bis ${U.time(doc.selRange.b / sr, fmt, sr)} (${U.time((doc.selRange.b - doc.selRange.a) / sr, 'sec', sr)} s)</p>`;
+    let h = `<div class="row"><div class="seg" id="segScope"><button data-s="file" class="${!isSel ? 'on' : ''}">${t('Ganze Datei')}</button><button data-s="sel" class="${isSel ? 'on' : ''}" ${hasSel ? '' : 'disabled title="' + esc(t('Erst einen Bereich markieren')) + '"'}>${t('Auswahl')}</button></div>
+      <span class="grow"></span><button class="b solid" id="bCopyReport" title="${esc(t('Messbericht als Text kopieren'))}"><svg class="i"><use href="#i-copy"/></svg>${t('Kopieren')}</button></div>`;
+    if (isSel) h += `<p class="note">${t('Auswahl {a} bis {b} ({d} s)', { a: U.time(doc.selRange.a / sr, fmt, sr), b: U.time(doc.selRange.b / sr, fmt, sr), d: U.time((doc.selRange.b - doc.selRange.a) / sr, 'sec', sr) })}</p>`;
     h += `<div class="big3">
-      <div class="tile"><div class="l">Integrierte Lautheit</div><div class="v">${U.db(L.integrated, 1)}<span class="u">LUFS</span></div></div>
-      <div class="tile"><div class="l">True Peak max.</div><div class="v ${cls(maxTp, -1, 0)}">${U.db(maxTp, 1)}<span class="u">dBTP</span></div></div>
-      <div class="tile"><div class="l">Lautheitsbereich</div><div class="v">${U.db(L.lra, 1)}<span class="u">LU</span></div></div></div>`;
+      <div class="tile"><div class="l">${t('Integrierte Lautheit')}</div><div class="v">${U.db(L.integrated, 1)}<span class="u">LUFS</span></div></div>
+      <div class="tile"><div class="l">${t('True Peak max.')}</div><div class="v ${cls(maxTp, -1, 0)}">${U.db(maxTp, 1)}<span class="u">dBTP</span></div></div>
+      <div class="tile"><div class="l">${t('Lautheitsbereich')}</div><div class="v">${U.db(L.lra, 1)}<span class="u">LU</span></div></div></div>`;
 
     const head = '<tr><th></th>' + names.map(n => `<th>${esc(n)}</th>`).join('') + '</tr>';
-    const row = (label, fn, title) => `<tr${title ? ` title="${esc(title)}"` : ''}><td>${label}</td>${lv.map((x, i) => `<td>${fn(x, i)}</td>`).join('')}</tr>`;
+    const row = (label, fn, title) => `<tr${title ? ` title="${esc(t(title))}"` : ''}><td>${esc(t(label))}</td>${lv.map((x, i) => `<td>${fn(x, i)}</td>`).join('')}</tr>`;
     const jump = (s, txt, c) => `<button class="link ${c || ''}" data-jump="${Math.round(s)}">${txt}</button>`;
-    h += '<h3>Pegel je Kanal</h3><div class="mwrap"><table class="m">' + head +
+    h += '<h3>' + t('Pegel je Kanal') + '</h3><div class="mwrap"><table class="m">' + head +
       row('Sample-Peak (dBFS)', (x) => jump(x.peakPos, U.db(x.peakDb, 2), cls(x.peakDb, -0.5, -0.0001)), 'Höchster Samplewert. Klicken springt zur Stelle.') +
-      row('True Peak (dBTP, ' + tp[0].factor + '×)', (x, i) => jump(tp[i].pos, U.db(tp[i].truePeakDb, 2), cls(tp[i].truePeakDb, -1, 0)), 'ITU-R BS.1770-4 Annex 2, ' + tp[0].factor + '-fach überabgetastet') +
+      row(t('True Peak (dBTP, {f}×)', { f: tp[0].factor }), (x, i) => jump(tp[i].pos, U.db(tp[i].truePeakDb, 2), cls(tp[i].truePeakDb, -1, 0)), t('ITU-R BS.1770-4 Annex 2, {f}-fach überabgetastet', { f: tp[0].factor })) +
       row('Inter-Sample-Peak fein', (x, i) => U.db(tp[i].finePeakDb, 2), 'Feinsuche mit kontinuierlicher Sinc-Interpolation (1/32 Sample + Parabel), genauer als der 4×-Standardwert') +
-      row('RMS (dBFS' + (rmsAdd ? ', AES17' : '') + ')', (x) => U.db(x.rmsDb + rmsAdd, 2)) +
+      row(rmsAdd ? 'RMS (dBFS, AES17)' : 'RMS (dBFS)', (x) => U.db(x.rmsDb + rmsAdd, 2)) +
       row('Crest-Faktor (dB)', (x) => U.db(x.crestDb, 2)) +
       row('DC-Offset (%)', (x) => (x.dc === 0 ? '0' : U.num(x.dc * 100, 4)), 'Mittelwert des Signals in Prozent von Vollaussteuerung') +
       row('Min. Wert', (x) => U.num(x.min, 4)) +
       row('Max. Wert', (x) => U.num(x.max, 4)) +
-      row('Clipping-Ereignisse', (x) => x.clipEvents ? jump(x.clipPos[0], U.int(x.clipEvents), 'bad') : '<span class="ok">0</span>', `≥ ${settings.clipRun} aufeinanderfolgende Samples ≥ ${settings.clipDb} dBFS. Klicken springt zum ersten.`) +
+      row('Clipping-Ereignisse', (x) => x.clipEvents ? jump(x.clipPos[0], U.int(x.clipEvents), 'bad') : '<span class="ok">0</span>', t('≥ {n} aufeinanderfolgende Samples ≥ {d} dBFS. Klicken springt zum ersten.', { n: settings.clipRun, d: settings.clipDb })) +
       row('Geclippte Samples', (x) => x.clipSamples ? `<span class="bad">${U.int(x.clipSamples)}</span>` : '0') +
       row('Overs (> 0 dBFS)', (x) => x.overs ? `<span class="bad">${U.int(x.overs)}</span>` : '0', 'Nur bei Float-Daten möglich') +
       row('Digitale Null', (x) => U.int(x.digitalZeros), 'Samples mit exakt 0') +
-      (lv[0].usedBits !== undefined ? row('Genutzte Bits', (x) => x.usedBits == null ? 'Float / nicht ganzzahlig' : (x.usedBits < doc.sourceBits ? `<span class="warn">${x.usedBits} von ${doc.sourceBits}</span>` : x.usedBits + ' von ' + doc.sourceBits), 'Wie viele der Quellbits tatsächlich genutzt werden. Weniger deutet auf aufgeblasene Bittiefe hin.') : '') +
+      (lv[0].usedBits !== undefined ? row('Genutzte Bits', (x) => x.usedBits == null ? t('Float / nicht ganzzahlig') : (x.usedBits < doc.sourceBits ? `<span class="warn">${t('{a} von {b}', { a: x.usedBits, b: doc.sourceBits })}</span>` : t('{a} von {b}', { a: x.usedBits, b: doc.sourceBits })), 'Wie viele der Quellbits tatsächlich genutzt werden. Weniger deutet auf aufgeblasene Bittiefe hin.') : '') +
       '</table></div>';
 
-    h += '<h3>Lautheit (ITU-R BS.1770-4 / EBU R128)</h3>' + kv([
+    h += '<h3>' + t('Lautheit (ITU-R BS.1770-4 / EBU R128)') + '</h3>' + kv([
       ['Integriert', U.db(L.integrated, 2) + ' LUFS'],
       ['Relative Schwelle', U.db(L.relGate, 2) + ' LUFS'],
       ['Momentary max. (400 ms)', U.db(L.momentaryMax, 2) + ' LUFS'],
       ['Short-term max. (3 s)', U.db(L.shortTermMax, 2) + ' LUFS'],
-      ['Loudness Range (LRA)', U.db(L.lra, 2) + ' LU (' + U.db(L.lraLow, 1) + ' bis ' + U.db(L.lraHigh, 1) + ' LUFS)'],
+      ['Loudness Range (LRA)', t('{a} LU ({b} bis {c} LUFS)', { a: U.db(L.lra, 2), b: U.db(L.lraLow, 1), c: U.db(L.lraHigh, 1) })],
       ['Kanalgewichte', L.weights.map((w, i) => names[i] + ' ' + U.num(w, 2)).join(', ')],
     ]);
-    h += '<div class="chart small"><canvas id="cvLoud"></canvas></div><p class="note">Verlauf: Short-term (Linie) und Momentary (Fläche), Skala −60 bis 0 LUFS.</p>';
+    h += '<div class="chart small"><canvas id="cvLoud"></canvas></div><p class="note">' + t('Verlauf: Short-term (Linie) und Momentary (Fläche), Skala −60 bis 0 LUFS.') + '</p>';
 
     if (r.stereo) {
       const s = r.stereo;
-      h += '<h3>Stereo (Kanal 1 und 2)</h3>' + kv([
+      h += '<h3>' + t('Stereo (Kanal 1 und 2)') + '</h3>' + kv([
         ['Korrelation', U.num(s.correlation, 3), s.correlation < 0 ? 'bad' : s.correlation < 0.2 ? 'warn' : ''],
         ['Balance (L − R)', U.db(s.balanceDb, 2) + ' dB'],
         ['Mitte / Seite', U.db(s.midDb, 1) + ' / ' + U.db(s.sideDb, 1) + ' dBFS'],
-        ['Kanäle identisch', s.identical ? 'ja (Dual-Mono)' : 'nein', s.identical ? 'warn' : ''],
-        ['Phase invertiert', s.inverted ? 'ja' : 'nein', s.inverted ? 'bad' : ''],
+        ['Kanäle identisch', s.identical ? t('ja (Dual-Mono)') : t('nein'), s.identical ? 'warn' : ''],
+        ['Phase invertiert', s.inverted ? t('ja') : t('nein'), s.inverted ? 'bad' : ''],
       ]);
     }
     if (!isSel) {
       const a = doc.analysis;
       const bw = a.bandwidth;
       let bwNote = '';
-      if (bw && bw.ratio < 0.93) bwNote = bw.hz < 16500 && doc.sr >= 44100 ? ' · typisch für verlustbehaftete Quelle oder Tiefpass' : ' · Frequenzband endet unter Nyquist';
-      h += '<h3>Datei</h3>' + kv([
+      if (bw && bw.ratio < 0.93) bwNote = ' · ' + (bw.hz < 16500 && doc.sr >= 44100 ? t('typisch für verlustbehaftete Quelle oder Tiefpass') : t('Frequenzband endet unter Nyquist'));
+      h += '<h3>' + t('Datei') + '</h3>' + kv([
         ['Stille am Anfang', U.num(a.silence.leading * 1000, 1) + ' ms (< ' + a.silence.thresholdDb + ' dBFS)'],
         ['Stille am Ende', U.num(a.silence.trailing * 1000, 1) + ' ms'],
-        ['Obere Bandgrenze (geschätzt)', bw ? '≈ ' + U.hz(Math.round(bw.hz / 10) * 10) + ' von ' + U.hz(bw.nyquist) + bwNote : null, bw && bw.ratio < 0.93 ? 'warn' : ''],
-        ['MD5 (FLAC)', doc.own && doc.own.md5 ? (a.md5 ? (a.md5 === doc.own.md5 ? '<span class="ok">stimmt überein</span>' : '<span class="bad">abweichend</span> (' + esc(a.md5) + ')') : 'nicht geprüft') : null, '', true],
+        ['Obere Bandgrenze (geschätzt)', bw ? '≈ ' + t('{a} von {b}', { a: U.hz(Math.round(bw.hz / 10) * 10), b: U.hz(bw.nyquist) }) + bwNote : null, bw && bw.ratio < 0.93 ? 'warn' : ''],
+        ['MD5 (FLAC)', doc.own && doc.own.md5 ? (a.md5 ? (a.md5 === doc.own.md5 ? '<span class="ok">' + t('stimmt überein') + '</span>' : '<span class="bad">' + t('abweichend') + '</span> (' + esc(a.md5) + ')') : t('nicht geprüft')) : null, '', true],
       ]);
     }
     return h;
@@ -239,34 +240,34 @@
     const r = scope === 'sel' && doc.selAnalysis ? doc.selAnalysis : doc.analysis;
     const names = AA.shortNames(doc.chNames, doc.channels.length);
     const f = (v, d = 2) => (isFinite(v) ? v.toFixed(d) : String(v));
-    const lines = ['Datei: ' + doc.name, 'Bereich: ' + (r === doc.selAnalysis ? 'Auswahl ' + doc.selRange.a + '–' + doc.selRange.b + ' Samples' : 'ganze Datei'),
-      'Samplerate: ' + doc.sr + ' Hz, Kanäle: ' + doc.channels.length + ', Samples: ' + doc.length, '',
-      'Integriert: ' + f(r.loudness.integrated) + ' LUFS', 'LRA: ' + f(r.loudness.lra) + ' LU', 'Momentary max: ' + f(r.loudness.momentaryMax) + ' LUFS', 'Short-term max: ' + f(r.loudness.shortTermMax) + ' LUFS', ''];
+    const lines = [t('Datei') + ': ' + doc.name, t('Bereich') + ': ' + (r === doc.selAnalysis ? t('Auswahl') + ' ' + doc.selRange.a + '–' + doc.selRange.b + ' Samples' : t('ganze Datei')),
+      t('Samplerate') + ': ' + doc.sr + ' Hz, ' + t('Kanäle') + ': ' + doc.channels.length + ', Samples: ' + doc.length, '',
+      t('Integriert') + ': ' + f(r.loudness.integrated) + ' LUFS', 'LRA: ' + f(r.loudness.lra) + ' LU', 'Momentary max: ' + f(r.loudness.momentaryMax) + ' LUFS', 'Short-term max: ' + f(r.loudness.shortTermMax) + ' LUFS', ''];
     r.levels.forEach((x, i) => {
-      lines.push(`[${names[i]}] Sample-Peak ${f(x.peakDb, 3)} dBFS @${x.peakPos} | True Peak ${f(r.truePeak[i].truePeakDb, 3)} dBTP (fein ${f(r.truePeak[i].finePeakDb, 3)}) | RMS ${f(x.rmsDb + (settings.rms === 'aes17' ? 3.0103 : 0), 3)} dBFS | DC ${x.dc.toExponential(3)} | Clipping ${x.clipEvents} Ereignisse / ${x.clipSamples} Samples | Overs ${x.overs}` + (x.usedBits != null ? ` | Bits ${x.usedBits}` : ''));
+      lines.push(`[${names[i]}] Sample-Peak ${f(x.peakDb, 3)} dBFS @${x.peakPos} | True Peak ${f(r.truePeak[i].truePeakDb, 3)} dBTP (${t('fein')} ${f(r.truePeak[i].finePeakDb, 3)}) | RMS ${f(x.rmsDb + (settings.rms === 'aes17' ? 3.0103 : 0), 3)} dBFS | DC ${x.dc.toExponential(3)} | Clipping ${t('{a} Ereignisse / {b} Samples', { a: x.clipEvents, b: x.clipSamples })} | Overs ${x.overs}` + (x.usedBits != null ? ` | Bits ${x.usedBits}` : ''));
     });
-    if (r.stereo) lines.push('', 'Korrelation: ' + f(r.stereo.correlation, 4) + ', Balance: ' + f(r.stereo.balanceDb) + ' dB');
-    lines.push('', 'Erstellt mit Audio Analyser, Decoder: ' + (doc.decode ? doc.decode.engine : '?'));
+    if (r.stereo) lines.push('', t('Korrelation') + ': ' + f(r.stereo.correlation, 4) + ', Balance: ' + f(r.stereo.balanceDb) + ' dB');
+    lines.push('', t('Erstellt mit Audionalyst, Decoder: {d}', { d: doc.decode ? T(doc.decode.engine) : '?' }));
     return lines.join('\n');
   }
 
   /* ================= SPECTRUM ================= */
   const specState = { size: 8192, window: 'blackmanharris', mode: 'both', ch: 'all', scale: 'log', src: 'auto', floor: -140 };
   function specHtml(doc) {
-    if (!doc || !doc.channels) return '<p class="note">Noch keine Datei geöffnet.</p>';
+    if (!doc || !doc.channels) return '<p class="note">' + t('Noch keine Datei geöffnet.') + '</p>';
     const s = specState, names = AA.shortNames(doc.chNames, doc.channels.length);
     const o = (v, l, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`;
     return `<div class="row">
-      <label>Quelle <select id="spSrc">${o('auto', 'Auswahl, sonst sichtbar', s.src)}${o('view', 'Sichtbarer Bereich', s.src)}${o('file', 'Ganze Datei', s.src)}${o('cursor', 'Am Cursor (1 Fenster)', s.src)}</select></label>
-      <label>Kanal <select id="spCh">${o('all', 'Alle (Mittel)', s.ch)}${names.map((n, i) => o(i, esc(n), s.ch)).join('')}</select></label></div>
+      <label>${t('Quelle')} <select id="spSrc">${o('auto', t('Auswahl, sonst sichtbar'), s.src)}${o('view', t('Sichtbarer Bereich'), s.src)}${o('file', t('Ganze Datei'), s.src)}${o('cursor', t('Am Cursor (1 Fenster)'), s.src)}</select></label>
+      <label>${t('Kanal')} <select id="spCh">${o('all', t('Alle (Mittel)'), s.ch)}${names.map((n, i) => o(i, esc(n), s.ch)).join('')}</select></label></div>
       <div class="row"><label>FFT <select id="spSize">${[1024, 2048, 4096, 8192, 16384, 32768, 65536].map(n => o(n, n, s.size)).join('')}</select></label>
-      <label>Fenster <select id="spWin">${Object.entries(AA.dsp.WINDOWS).map(([k, v]) => o(k, v.name, s.window)).join('')}</select></label></div>
-      <div class="row"><label>Anzeige <select id="spMode">${o('both', 'Mittel + Max', s.mode)}${o('avg', 'Mittelwert', s.mode)}${o('max', 'Max-Hold', s.mode)}</select></label>
-      <label>Frequenz <select id="spScale">${o('log', 'log', s.scale)}${o('lin', 'linear', s.scale)}</select></label>
-      <label>Boden <select id="spFloor">${[-80, -100, -120, -140, -160, -180].map(v => o(v, v + ' dB', s.floor)).join('')}</select></label></div>
+      <label>${t('Fenster')} <select id="spWin">${Object.entries(AA.dsp.WINDOWS).map(([k, v]) => o(k, t(v.name), s.window)).join('')}</select></label></div>
+      <div class="row"><label>${t('Anzeige')} <select id="spMode">${o('both', t('Mittel + Max'), s.mode)}${o('avg', t('Mittelwert'), s.mode)}${o('max', 'Max-Hold', s.mode)}</select></label>
+      <label>${t('Frequenz')} <select id="spScale">${o('log', 'log', s.scale)}${o('lin', t('linear'), s.scale)}</select></label>
+      <label>${t('Boden')} <select id="spFloor">${[-80, -100, -120, -140, -160, -180].map(v => o(v, v + ' dB', s.floor)).join('')}</select></label></div>
       <div class="chart"><canvas id="cvSpec"></canvas></div>
       <div class="note" id="spInfo"></div>
-      <h3>Stärkste Spitzen</h3><div id="spPeaks"></div>`;
+      <h3>${t('Stärkste Spitzen')}</h3><div id="spPeaks"></div>`;
   }
 
   function computeSpec(doc, view) {
@@ -346,15 +347,15 @@
   function ffHtml(doc, app) {
     const ff = app.ff;
     let h = '<h3>Engine</h3>' + kv([
-      ['Status', app.ffState === 'ready' ? '<span class="ok">geladen</span>' : app.ffState === 'error' ? '<span class="bad">nicht verfügbar</span>' : 'lädt …', '', true],
+      ['Status', app.ffState === 'ready' ? '<span class="ok">' + t('geladen') + '</span>' : app.ffState === 'error' ? '<span class="bad">' + t('nicht verfügbar') + '</span>' : t('lädt …'), '', true],
       ['ffmpeg-Version', ff && ff.version ? ff.version : null],
       ['libavcodec', ff && ff.libavcodec ? ff.libavcodec.replace(/\s+/g, ' ') : null],
       ['Build', 'ffmpeg.wasm 0.12 (WebAssembly, single-thread)'],
     ]);
-    if (app.ffError) h += `<p class="err">${esc(app.ffError)}</p>`;
-    if (!doc) return h + '<p class="note">Noch keine Datei geöffnet.</p>';
-    h += '<h3>Gegenprüfung</h3><p class="note">Misst die Datei ein zweites Mal unabhängig mit ffmpeg (Filter ebur128 mit True Peak und astats) und stellt die Werte den eigenen gegenüber.</p>';
-    h += `<div class="row"><button class="b solid" id="bFfCheck" ${app.ffState !== 'ready' || !doc.analysis || doc.ffBusy ? 'disabled' : ''}>${doc.ffBusy ? 'Läuft …' : 'Gegenprüfung starten'}</button></div>`;
+    if (app.ffError) h += `<p class="err">${esc(T(app.ffError))}</p>`;
+    if (!doc) return h + '<p class="note">' + t('Noch keine Datei geöffnet.') + '</p>';
+    h += '<h3>' + t('Gegenprüfung') + '</h3><p class="note">' + t('Misst die Datei ein zweites Mal unabhängig mit ffmpeg (Filter ebur128 mit True Peak und astats) und stellt die Werte den eigenen gegenüber.') + '</p>';
+    h += `<div class="row"><button class="b solid" id="bFfCheck" ${app.ffState !== 'ready' || !doc.analysis || doc.ffBusy ? 'disabled' : ''}>${doc.ffBusy ? t('Läuft …') : t('Gegenprüfung starten')}</button></div>`;
     if (doc.ffCheck) {
       const c = doc.ffCheck, a = doc.analysis;
       if (c.error) h += `<p class="err">${esc(c.error)}</p>`;
@@ -367,15 +368,15 @@
           ['Sample-Peak (dBFS)', maxSp, c.samplePeak, 0.1],
           ['True Peak (dBTP)', maxTp, c.truePeak, 0.2],
         ];
-        (c.rms || []).forEach((v, i) => { if (a.levels[i]) rows.push(['RMS K' + (i + 1) + ' (dBFS)', a.levels[i].rmsDb, v, 0.05]); });
-        (c.dc || []).forEach((v, i) => { if (a.levels[i]) rows.push(['DC K' + (i + 1) + ' (×10⁻⁶)', a.levels[i].dc * 1e6, v * 1e6, 5]); });
-        h += '<table class="m"><tr><th>Wert</th><th>eigen</th><th>ffmpeg</th><th>Δ</th></tr>' + rows.map(r => `<tr><td>${r[0]}</td><td>${U.num(r[1], 2)}</td><td>${U.num(r[2], 2)}</td><td>${d(r[1], r[2], r[3])}</td></tr>`).join('') + '</table>';
-        h += '<p class="note">ffmpeg rundet seine ebur128-Ausgabe auf 0,1. Kleine True-Peak-Abweichungen entstehen durch verschiedene Interpolationsfilter.</p>';
+        (c.rms || []).forEach((v, i) => { if (a.levels[i]) rows.push([t('RMS K{n} (dBFS)', { n: i + 1 }), a.levels[i].rmsDb, v, 0.05]); });
+        (c.dc || []).forEach((v, i) => { if (a.levels[i]) rows.push([t('DC K{n} (×10⁻⁶)', { n: i + 1 }), a.levels[i].dc * 1e6, v * 1e6, 5]); });
+        h += '<table class="m"><tr><th>' + t('Wert') + '</th><th>' + t('eigen') + '</th><th>ffmpeg</th><th>Δ</th></tr>' + rows.map(r => `<tr><td>${esc(t(r[0]))}</td><td>${U.num(r[1], 2)}</td><td>${U.num(r[2], 2)}</td><td>${d(r[1], r[2], r[3])}</td></tr>`).join('') + '</table>';
+        h += '<p class="note">' + t('ffmpeg rundet seine ebur128-Ausgabe auf 0,1. Kleine True-Peak-Abweichungen entstehen durch verschiedene Interpolationsfilter.') + '</p>';
         if (c.bitDepth && c.bitDepth.length) h += kv([['Bittiefe laut astats', c.bitDepth.join(', ')]]);
       }
     }
-    if (doc.probe) h += `<details><summary>ffprobe-Ausgabe (JSON)</summary><div class="row"><button class="b solid" id="bCopyProbe"><svg class="i"><use href="#i-copy"/></svg>Kopieren</button></div><pre class="json">${esc(JSON.stringify(doc.probe, null, 2))}</pre></details>`;
-    if (doc.decode && doc.decode.logs) h += `<details><summary>Dekodier-Protokoll</summary><pre class="json">${esc(doc.decode.logs.join('\n'))}</pre></details>`;
+    if (doc.probe) h += `<details><summary>${t('ffprobe-Ausgabe (JSON)')}</summary><div class="row"><button class="b solid" id="bCopyProbe"><svg class="i"><use href="#i-copy"/></svg>${t('Kopieren')}</button></div><pre class="json">${esc(JSON.stringify(doc.probe, null, 2))}</pre></details>`;
+    if (doc.decode && doc.decode.logs) h += `<details><summary>${t('Dekodier-Protokoll')}</summary><pre class="json">${esc(doc.decode.logs.join('\n'))}</pre></details>`;
     return h;
   }
 

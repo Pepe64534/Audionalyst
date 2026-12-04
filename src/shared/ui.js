@@ -4,10 +4,15 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const nf = (d) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const NF = [0, 1, 2, 3, 4, 5, 6].map(nf);
-  function num(v, d = 2) { if (v == null || Number.isNaN(v)) return '–'; if (v === -Infinity) return '−∞'; if (v === Infinity) return '∞'; return NF[d].format(v).replace('-', '−'); }
-  function int(v) { return v == null ? '–' : NF[0].format(v); }
+  // Number formats follow the current language (de: 1.234,5  en: 1,234.5).
+  let nfLoc = '', NF = [];
+  function fmts() {
+    const loc = AA.i18n ? AA.i18n.locale() : 'de-DE';
+    if (loc !== nfLoc) { nfLoc = loc; NF = [0, 1, 2, 3, 4, 5, 6].map(d => new Intl.NumberFormat(loc, { minimumFractionDigits: d, maximumFractionDigits: d })); }
+    return NF;
+  }
+  function num(v, d = 2) { if (v == null || Number.isNaN(v)) return '–'; if (v === -Infinity) return '−∞'; if (v === Infinity) return '∞'; return fmts()[d].format(v).replace('-', '−'); }
+  function int(v) { return v == null ? '–' : fmts()[0].format(v); }
   function db(v, d = 2) { return num(v, d); }
   function bytes(n) {
     if (n == null) return '–';
@@ -16,8 +21,12 @@
     return (i ? num(v, 2) : int(v)) + ' ' + u[i] + (i ? ' (' + int(n) + ' Bytes)' : '');
   }
   function kbps(bps) { return bps ? num(bps / 1000, bps < 100000 ? 1 : 0) + ' kbit/s' : '–'; }
-  function hz(v) { return v >= 1000 ? num(v / 1000, v % 1000 ? 3 : 0).replace(/,?0+$/, '') + ' kHz' : num(v, 0) + ' Hz'; }
-  function hzShort(v) { return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace('.', ',') + 'k' : Math.round(v) + ''; }
+  function hz(v) {
+    if (v < 1000) return num(v, 0) + ' Hz';
+    const k = v / 1000; let d = 0; while (d < 3 && Math.abs(k * Math.pow(10, d) - Math.round(k * Math.pow(10, d))) > 1e-9) d++;
+    return num(k, d) + ' kHz';
+  }
+  function hzShort(v) { fmts(); if (v < 1000) return Math.round(v) + ''; const s = (v / 1000).toFixed(v >= 10000 ? 0 : 1); return (nfLoc === 'de-DE' ? s.replace('.', ',') : s) + 'k'; }
 
   /** Time formatting. fmt: hms | sec | samples */
   function time(sec, fmt, sr, digits = 3) {
@@ -74,7 +83,7 @@
   function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 
   let toastT = 0;
-  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+  function toast(msg) { const t = $('toast'); t.textContent = AA.T ? AA.T(msg) : msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
 
   /** Size a canvas to its CSS box at device pixel ratio; returns {ctx, w, h, dpr}. */
   function fitCanvas(cv) {

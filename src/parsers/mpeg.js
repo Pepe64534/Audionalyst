@@ -1,7 +1,7 @@
 /* MPEG-1/2/2.5 Layer I/II/III parser with full frame scan, Xing/Info/LAME/VBRI headers. Also ADTS AAC. */
 (function (AA) {
   'use strict';
-  const B = AA.bytes;
+  const B = AA.bytes, L = (s, v) => AA.L(s, v);
 
   const BR = {
     // [version 1][layer], [version 2/2.5][layer]  (kbps)
@@ -13,7 +13,7 @@
   };
   const SR = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
   const MODES = ['Stereo', 'Joint Stereo', 'Dual Channel', 'Mono'];
-  const EMPH = ['keine', '50/15 µs', 'reserviert', 'CCITT J.17'];
+  const EMPH = ['keine', '50/15 µs', 'reserviert', 'CCITT J.17'].map(x => L(x));
 
   function header(dv, off) {
     if (off + 4 > dv.byteLength) return null;
@@ -52,7 +52,7 @@
       if (/^(LAME|Lavf|Lavc|GOGO|L3.99)/.test(enc)) {
         r.encoder = B.clean(enc);
         const rv = dv.getUint8(p + 9);
-        r.lameVbrMethod = ['unbekannt', 'CBR', 'ABR', 'VBR (rh)', 'VBR (mtrh)', 'VBR (rh)', 'VBR', 'reserviert', 'CBR 2-pass', 'ABR 2-pass'][rv & 15] || String(rv & 15);
+        r.lameVbrMethod = [L('unbekannt'), 'CBR', 'ABR', 'VBR (rh)', 'VBR (mtrh)', 'VBR (rh)', 'VBR', 'reserviert', 'CBR 2-pass', 'ABR 2-pass'][rv & 15] || String(rv & 15);
         r.lowpass = dv.getUint8(p + 10) * 100;
         const peak = dv.getFloat32(p + 11);
         if (peak > 0) r.peak = peak;
@@ -88,18 +88,18 @@
     const info = { container: 'MPEG Audio', tags: {}, extra: [], warnings: [] };
     let start = 0;
     const id3 = AA.id3.parseV2(dv, 0);
-    if (id3) { start = id3.size; Object.assign(info.tags, id3.tags); info.extra.push(['ID3v2', id3.version + ' (' + id3.size + ' Bytes)']); }
+    if (id3) { start = id3.size; Object.assign(info.tags, id3.tags); info.extra.push(['ID3v2', L('{v} ({n} Bytes)', { v: id3.version, n: id3.size })]); }
     // Some files have multiple ID3v2 tags back-to-back
     let more; while ((more = AA.id3.parseV2(dv, start))) { start += more.size; }
     let end = dv.byteLength;
     const v1 = AA.id3.parseV1(dv);
     if (v1) { end -= 128; for (const k in v1.tags) if (!info.tags[k]) info.tags[k] = v1.tags[k]; info.extra.push(['ID3v1', v1.version]); }
     const ape = AA.id3.apeFooter(dv, end);
-    if (ape) { end -= ape.size; info.extra.push(['APEv2-Tag', ape.size + ' Bytes']); for (const k in ape.tags) if (!info.tags[k]) info.tags[k] = ape.tags[k]; }
+    if (ape) { end -= ape.size; info.extra.push(['APEv2-Tag', L('{n} Bytes', { n: ape.size })]); for (const k in ape.tags) if (!info.tags[k]) info.tags[k] = ape.tags[k]; }
 
     const first = findSync(dv, start, Math.min(end, start + 65536 * 4));
-    if (!first) throw new Error('Kein gültiger MPEG-Audio-Frame gefunden');
-    if (first.off > start) info.warnings.push((first.off - start) + ' Bytes Müll vor dem ersten Frame');
+    if (!first) throw new Error(AA.t('Kein gültiger MPEG-Audio-Frame gefunden'));
+    if (first.off > start) info.warnings.push(L('{n} Bytes Müll vor dem ersten Frame', { n: first.off - start }));
     const h0 = first.h;
     const xing = readXing(dv, first.off, h0);
 
@@ -114,7 +114,7 @@
         if (!re) { lost += end - off; break; }
         lost += re.off - off; off = re.off; continue;
       }
-      if (off + h.len > end) { info.warnings.push('Letzter Frame abgeschnitten (' + (end - off) + ' von ' + h.len + ' Bytes)'); break; }
+      if (off + h.len > end) { info.warnings.push(L('Letzter Frame abgeschnitten ({a} von {b} Bytes)', { a: end - off, b: h.len })); break; }
       if (skipFirst) { skipFirst = false; off += h.len; continue; }
       frames++; audioBytes += h.len;
       hist.set(h.kbps, (hist.get(h.kbps) || 0) + 1);
@@ -122,14 +122,14 @@
       modes.add(h.mode); if (h.crc) crcFrames++;
       off += h.len;
     }
-    if (lost > 0) info.warnings.push(lost + ' Bytes ohne gültige Frames (Sync-Verlust)');
+    if (lost > 0) info.warnings.push(L('{n} Bytes ohne gültige Frames (Sync-Verlust)', { n: lost }));
 
     info.codec = h0.verName + ' Layer ' + ['I', 'II', 'III'][h0.layer - 1];
     info.codecShort = h0.layer === 3 ? 'MP3' : h0.layer === 2 ? 'MP2' : 'MP1';
     info.container = h0.layer === 3 ? 'MP3' : 'MPEG Audio';
     info.sampleRate = h0.sr;
     info.channels = h0.channels;
-    info.channelMode = MODES[h0.mode] + (modes.size > 1 ? ' (wechselnd)' : '');
+    info.channelMode = modes.size > 1 ? L('{m} (wechselnd)', { m: MODES[h0.mode] }) : MODES[h0.mode];
     info.lossless = false;
     info.frames = frames;
     info.samplesPerFrame = h0.spf;
@@ -137,8 +137,8 @@
     info.totalSamplesRaw = rawSamples;
     info.duration = rawSamples / h0.sr;
     info.bitrate = audioBytes * 8 / info.duration;
-    info.bitrateMode = minK === maxK ? 'CBR' : (xing && xing.lameVbrMethod && /ABR/.test(xing.lameVbrMethod) ? 'ABR' : 'VBR');
-    info.extra.push(['Frames', frames.toLocaleString('de-DE') + ' × ' + h0.spf + ' Samples']);
+    info.bitrateMode = minK === maxK ? 'CBR' : (xing && xing.lameVbrMethod && /ABR/.test(String(xing.lameVbrMethod)) ? 'ABR' : 'VBR');
+    info.extra.push(['Frames', L('{n} × {s} Samples', { n: frames, s: h0.spf })]);
     info.extra.push(['Bitraten-Bereich', minK === maxK ? minK + ' kbit/s' : minK + '–' + maxK + ' kbit/s']);
     if (hist.size > 1) {
       const arr = [...hist.entries()].sort((a, b) => a[0] - b[0]);
@@ -146,24 +146,24 @@
     }
     info.extra.push(['Kanalmodus', info.channelMode]);
     info.extra.push(['Emphasis', EMPH[h0.emphasis]]);
-    info.extra.push(['CRC-Schutz', crcFrames ? crcFrames + ' Frames' : 'nein']);
-    info.extra.push(['Copyright / Original', (h0.copyright ? 'ja' : 'nein') + ' / ' + (h0.original ? 'ja' : 'nein')]);
+    info.extra.push(['CRC-Schutz', crcFrames ? L('{n} Frames', { n: crcFrames }) : L('nein')]);
+    info.extra.push(['Copyright / Original', L('{a} / {b}', { a: L(h0.copyright ? 'ja' : 'nein'), b: L(h0.original ? 'ja' : 'nein') })]);
     if (xing) {
-      info.extra.push([xing.type + '-Header', (xing.frames != null ? xing.frames + ' Frames' : '') + (xing.bytes != null ? ', ' + xing.bytes + ' Bytes' : '') + (xing.quality != null ? ', Qualität ' + xing.quality : '')]);
-      if (xing.frames != null && xing.frames !== frames) info.warnings.push(xing.type + '-Header nennt ' + xing.frames + ' Frames, gezählt wurden ' + frames);
+      info.extra.push([xing.type + '-Header', L('{f} Frames, {b} Bytes, Qualität {q}', { f: xing.frames != null ? xing.frames : '–', b: xing.bytes != null ? xing.bytes : '–', q: xing.quality != null ? xing.quality : '–' })]);
+      if (xing.frames != null && xing.frames !== frames) info.warnings.push(L('{t}-Header nennt {a} Frames, gezählt wurden {b}', { t: xing.type, a: xing.frames, b: frames }));
       if (xing.encoder) {
         info.encoder = xing.encoder;
-        info.extra.push(['LAME-Modus', xing.lameVbrMethod + (xing.abrBitrate ? ' (' + xing.abrBitrate + ' kbit/s)' : '')]);
+        info.extra.push(['LAME-Modus', xing.abrBitrate ? L('{m} ({k} kbit/s)', { m: xing.lameVbrMethod, k: xing.abrBitrate }) : xing.lameVbrMethod]);
         if (xing.lowpass) info.extra.push(['Tiefpass (Encoder)', xing.lowpass + ' Hz']);
         if (xing.peak) info.extra.push(['Peak laut LAME-Tag', (20 * Math.log10(xing.peak)).toFixed(2) + ' dBFS']);
       }
       if (xing.encDelay != null) {
         info.encoderDelay = xing.encDelay; info.encoderPadding = xing.encPadding || 0;
-        info.extra.push(['Encoder-Delay / Padding', xing.encDelay + ' / ' + (xing.encPadding || 0) + ' Samples']);
+        info.extra.push(['Encoder-Delay / Padding', L('{a} / {b} Samples', { a: xing.encDelay, b: xing.encPadding || 0 })]);
         const gapless = rawSamples - xing.encDelay - (xing.encPadding || 0);
         info.totalSamples = gapless;
         info.duration = gapless / h0.sr;
-        info.extra.push(['Samples (gapless)', gapless.toLocaleString('de-DE')]);
+        info.extra.push(['Samples (gapless)', L('{n}', { n: gapless })]);
       }
     }
     if (info.totalSamples == null) info.totalSamples = rawSamples;
@@ -191,20 +191,20 @@
   }
 
   function parseAdts(dv) {
-    const info = { container: 'ADTS (AAC roh)', tags: {}, extra: [], warnings: [] };
+    const info = { container: L('ADTS (AAC roh)'), tags: {}, extra: [], warnings: [] };
     let off = 0;
     const id3 = AA.id3.parseV2(dv, 0);
     if (id3) { off = id3.size; Object.assign(info.tags, id3.tags); }
     while (off < dv.byteLength - 7 && !adtsHeader(dv, off)) off++;
     const h0 = adtsHeader(dv, off);
-    if (!h0) throw new Error('Kein ADTS-Frame gefunden');
+    if (!h0) throw new Error(AA.t('Kein ADTS-Frame gefunden'));
     let frames = 0, bytes = 0, blocks = 0;
     while (off + 7 <= dv.byteLength) {
       const h = adtsHeader(dv, off);
       if (!h) break;
       frames++; bytes += h.len; blocks += h.blocks; off += h.len;
     }
-    info.codec = (AOT[h0.profile] || 'AAC Profil ' + h0.profile) + ' (MPEG-' + h0.mpeg + ' ADTS)';
+    info.codec = (AOT[h0.profile] || 'AAC ' + h0.profile) + ' (MPEG-' + h0.mpeg + ' ADTS)';
     info.codecShort = 'AAC';
     info.profile = AOT[h0.profile];
     info.sampleRate = h0.sr;
@@ -213,9 +213,9 @@
     info.totalSamples = blocks * 1024;
     info.duration = info.totalSamples / h0.sr;
     info.bitrate = bytes * 8 / info.duration;
-    info.bitrateMode = 'unbekannt';
-    info.extra.push(['ADTS-Frames', frames.toLocaleString('de-DE')]);
-    info.extra.push(['Hinweis', 'Bei HE-AAC (SBR) nennt ADTS die halbe Ausgabe-Samplerate']);
+    info.bitrateMode = L('unbekannt');
+    info.extra.push(['ADTS-Frames', L('{n}', { n: frames })]);
+    info.extra.push(['Hinweis', L('Bei HE-AAC (SBR) nennt ADTS die halbe Ausgabe-Samplerate')]);
     info.sbrPossible = h0.sr <= 24000;
     return info;
   }

@@ -4,8 +4,14 @@ self.onmessage = async ({ data: { id, type, data } }) => {
   try {
     let res;
     if (type === 'load') {
-      importScripts(data.coreURL);
-      core = await self.createFFmpegCore({ mainScriptUrlOrBlob: data.coreURL + '#' + btoa(JSON.stringify({ wasmURL: data.wasmURL, workerURL: '' })) });
+      if (data.coreText) { // offline single file: code and wasm come as data
+        const url = URL.createObjectURL(new Blob([data.coreText], { type: 'text/javascript' }));
+        importScripts(url);
+        core = await self.createFFmpegCore({ mainScriptUrlOrBlob: url + '#' + btoa(JSON.stringify({ wasmURL: '', workerURL: '' })), wasmBinary: data.wasmBinary });
+      } else {
+        importScripts(data.coreURL);
+        core = await self.createFFmpegCore({ mainScriptUrlOrBlob: data.coreURL + '#' + btoa(JSON.stringify({ wasmURL: data.wasmURL, workerURL: '' })) });
+      }
       core.setLogger((l) => { logs.push(l.message); });
       core.setProgress((p) => self.postMessage({ type: 'progress', data: p }));
       res = true;

@@ -1,0 +1,77 @@
+/* Audio analyser: layout and parts only it uses. Shared classes are in src/shared/base.css. */
+/* ---- layout ---- */
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);position:relative}
+.top{display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--bar);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.main{display:grid;grid-template-columns:250px minmax(0,1fr) 430px;min-height:0}
+.files{background:var(--panel2);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.center{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;min-height:0;background:var(--lane)}
+.side{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+
+/* ---- LCD ---- */
+.lcd{display:flex;align-items:center;gap:10px;height:42px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--lcd);color:var(--lcdInk);cursor:pointer;user-select:none}
+.lcd .meta{font:11px/1.2 var(--mono);color:var(--ink2);text-align:left}
+.lcd .t{font:500 26px/1 var(--mono);letter-spacing:.5px;font-variant-numeric:tabular-nums;min-width:8.5ch;text-align:right}
+.vol{display:flex;align-items:center;gap:6px;color:var(--ink2)}
+.vol input{width:110px}
+
+/* ---- file list ---- */
+.fh{display:flex;align-items:center;gap:4px;padding:10px 8px 8px 12px;border-bottom:1px solid var(--line)}
+.fh h2{font-size:15px;margin:0;flex:1;font-weight:600}
+.flist{overflow:auto;flex:1;padding:4px 0}
+.fi{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:8px 8px 8px 10px;cursor:pointer;border-left:3px solid transparent}
+.fi:hover{background:var(--btnHover)}
+.fi.on{background:var(--btnActive);border-left-color:var(--wave)}
+.fi .ic{grid-row:span 3;color:var(--ink)}
+.fi .ic svg{width:30px;height:30px}
+.fi .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fi .sub{color:var(--ink2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;grid-column:2}
+.fi .x{grid-row:1;grid-column:3;opacity:0;height:24px;min-width:24px;padding:0}
+.fi:hover .x,.fi.on .x{opacity:.8}
+.fi .bar{grid-column:2/4;height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+.fi .bar i{display:block;height:100%;background:var(--wave);width:0}
+.fhint{padding:14px;color:var(--ink2);font-size:13px;border-top:1px solid var(--line)}
+
+/* ---- view toolbar ---- */
+.vbar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel2);border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:13px}
+.specCtl{display:contents}
+.specCtl[hidden]{display:none}
+.vbar label{display:inline-flex;align-items:center;gap:5px;color:var(--ink2)}
+.overview{height:46px;position:relative;border-bottom:1px solid var(--line);background:var(--lane2);cursor:pointer}
+.stage{position:relative;min-height:0;overflow:hidden}
+.stage canvas,.overview canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage .ov{cursor:text}
+.ruler{height:28px;position:relative;border-top:1px solid var(--line);background:var(--panel2)}
+.ruler canvas{position:absolute;inset:0;width:100%;height:100%}
+.status{display:flex;gap:18px;padding:4px 12px;font:12px/1.6 var(--mono);color:var(--ink2);background:var(--bar);border-top:1px solid var(--line);white-space:nowrap;overflow:hidden}
+.status b{color:var(--ink);font-weight:500}
+
+/* ---- empty state ---- */
+.empty{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:var(--lane)}
+.drop{max-width:560px;width:100%;border:2px dashed var(--line);border-radius:16px;padding:36px 28px;text-align:center;background:var(--panel)}
+.drop h1{font-size:28px;line-height:1.1;margin:10px 0 8px;text-wrap:balance}
+.drop p{color:var(--ink2);margin:0 0 18px}
+.drop .fmts{font:12px/1.6 var(--mono);color:var(--ink2);margin-top:16px}
+.drop svg.big{width:64px;height:64px;color:var(--wave)}
+body.dragging .drop,body.dragging .stage{outline:3px solid var(--wave);outline-offset:-6px}
+
+@media (max-width:1250px){.main{grid-template-columns:210px minmax(0,1fr) 380px}}
+@media (max-width:900px){
+  body{overflow:auto}
+  .suite,.app{height:auto;min-height:100%}
+  .main{grid-template-columns:1fr;grid-template-rows:auto 70vh auto}
+  .files{border-right:0;border-bottom:1px solid var(--line);max-height:180px}
+  .side{border-left:0;border-top:1px solid var(--line);min-height:60vh}
+  .lcd .t{font-size:20px}
+  .vol input{width:70px}
+}
+.tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel2);overflow-x:auto}
+.tab{flex:1;height:40px;border:0;background:transparent;cursor:pointer;font-weight:500;color:var(--ink2);border-bottom:2px solid transparent;padding:0 10px;white-space:nowrap}
+.tab.on{color:var(--ink);border-bottom-color:var(--wave)}
+.pane{overflow:auto;flex:1;padding:12px 14px 24px}
+.pane h3{font-size:12.5px;font-weight:600;color:var(--ink2);margin:16px 0 6px;letter-spacing:.2px}
+.pane h3:first-child{margin-top:2px}
+.busy{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent);z-index:20}
+.busy.on{display:grid}
+.busy .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 22px;min-width:320px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.busy .pb{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px}
+.busy .pb i{display:block;height:100%;width:0;background:var(--wave);transition:width .15s}
