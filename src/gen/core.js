@@ -352,7 +352,7 @@ const vv = x => (typeof x === 'function' ? x() : x);
 function renderReport(pfx) {
   const rep = $(pfx + '_report'), R = lastRep[pfx];
   // empty placeholder box: only visible in the wide layout, where the report fills its own column
-  if (!R) { rep.innerHTML = `<div class="report rep-empty"><div class="rbody"><p>${esc(T('Hier erscheint der Prüfbericht, sobald ein Video erzeugt wurde.', 'The test report appears here once a video has been generated.'))}</p></div></div>`; return; }
+  if (!R) { rep.innerHTML = `<div class="report rep-empty"><div class="rbody"><p>${esc(pfx === 'v' ? T('Hier erscheint der Prüfbericht, sobald ein Video erzeugt wurde.', 'The test report appears here once a video has been generated.') : pfx === 'a' ? T('Hier erscheint der Prüfbericht, sobald eine Datei erzeugt wurde.', 'The test report appears here once a file has been generated.') : T('Hier erscheint der Prüfbericht, sobald eine Datei geladen oder ausgewählt wurde.', 'The test report appears here once a file has been loaded or chosen.'))}</p></div></div>`; return; }
   if (R.err) {
     rep.innerHTML = `<div class="report"><header class="bad">${esc(R.errHead ? R.errHead() : T('Fehler – es wurde keine gültige Datei erzeugt', 'Error – no valid file was produced'))}</header><div class="rbody"><table><tr><td class="st-bad">✗</td><td><pre style="white-space:pre-wrap;margin:0;font:inherit">${esc(R.err())}</pre></td></tr></table></div></div>`;
     return;

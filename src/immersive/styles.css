@@ -1,0 +1,45 @@
+/* Dolby Atmos & DTS:X: test material on the left (cards with download tables), check on the right.
+   Uses the generator layout (.gwrap, .gside) from avsync/styles.css. */
+.imm .mbox{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:18px;display:flex;flex-direction:column;gap:16px}
+@media (min-width:1300px){.imm .gmain .mbox{flex:1;min-height:0;overflow:auto}}
+.imm .mat{display:flex;flex-direction:column;gap:16px}
+.imm .mat[hidden]{display:none}
+.imm .matintro{background:var(--genSet,var(--panel2));border:1px solid var(--line);border-radius:8px;padding:12px 16px}
+.imm .matintro p{margin:0 0 6px}
+.imm p{margin:0 0 8px;font-size:14px;line-height:1.5}
+.imm .hint{font-size:12.5px;color:var(--ink2)}
+.imm .card{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--panel2)}
+.imm .card h3{font-size:16px;margin:0 0 8px}
+.imm .card h4{font-size:14px;margin:12px 0 4px}
+.imm .card ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.5}
+.imm .card li{margin:2px 0}
+.imm a{color:var(--wave);font-weight:600}
+.imm .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid var(--line);margin-left:6px;vertical-align:2px;color:var(--ink2)}
+.imm .tag.ok{background:var(--good);border-color:var(--good);color:var(--bg)}
+.imm .tag.warn{background:transparent;border-color:var(--warn);color:var(--warn)}
+.imm .dl{width:100%;border-collapse:collapse;font-size:13.5px;margin:6px 0}
+.imm .dl th{text-align:left;font-size:12px;color:var(--ink2);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+.imm .dl td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
+@media (max-width:700px){.imm .dl thead{display:none}.imm .dl tr{display:grid;padding:6px 0;border-bottom:1px solid var(--grid)}.imm .dl td{border:0;padding:2px 0}}
+.imm .dlbtn{height:32px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--btn);color:var(--ink);font:600 13px var(--font);cursor:pointer;white-space:nowrap}
+.imm .dlbtn:hover:not(:disabled){background:var(--btnHover)}
+.imm .dlbtn:disabled{opacity:.55;cursor:progress}
+.imm .saveallbtn{background:var(--wave);border-color:var(--wave);color:var(--onWave)}
+.imm .saveallbtn:hover:not(:disabled){background:var(--wave);filter:brightness(1.08)}
+.imm .dlst{display:block;font-size:12px;color:var(--ink2);margin-top:4px;max-width:34ch}
+.imm .saveall{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start}
+.imm .saveall .dlst{max-width:70ch;margin-top:6px}
+/* codec notes */
+.imm .notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:900px){.imm .notes{grid-template-columns:1fr}}
+.imm .notes section{border:1px solid var(--grid);border-radius:6px;padding:10px 12px;background:var(--panel)}
+.imm .notes h3{font-size:14px;margin:0 0 4px}
+.imm .notes p{font-size:13px}
+/* right column: check a file */
+.imm .mcheck{padding:16px 18px 4px}
+.imm .mcheck h3{font-size:16px;margin:0 0 6px}
+.imm .mcheck p{font-size:13px;color:var(--ink2)}
+.imm .gside .actions{padding-top:4px}
+/* theme "Testfile-Generator": square boxes, strong lines */
+[data-skin^=tfg] .imm .mbox,[data-skin^=tfg] .imm .card,[data-skin^=tfg] .imm .matintro{border:2px solid var(--line);border-radius:0}
+[data-skin^=tfg] .imm .dlbtn{border:2px solid var(--line);border-radius:0;background:var(--ink);color:var(--bg)}

@@ -10,13 +10,13 @@
   // Tiles on the start page. ready:false shows the tile greyed out with "kommt später".
   const TOOLS = [
     { id: 'analyser', icon: 'i-wave', name: 'Audioanalysator', desc: 'Datei öffnen und genau messen: Wellenform, Spektrum, Lautheit, True Peak, Codec- und Container-Infos.', ready: true },
-    { id: 'audio-generator', icon: 'i-sine', name: 'Audiogenerator', desc: 'Testtöne, Sweeps und Rauschen als Audiodatei erzeugen.', ready: false },
+    { id: 'audio-generator', icon: 'i-sine', name: 'Audiogenerator', desc: 'Testtöne, Sweeps und Rauschen als Audiodatei erzeugen.', ready: true },
     { id: 'video-generator', icon: 'i-film', name: 'Videogenerator', desc: 'Testbilder und Testvideos erzeugen.', ready: false },
     { id: 'av-sync', icon: 'i-sync', name: 'A/V-Sync-Testgenerator', desc: 'Testvideos zum Messen des Versatzes zwischen Bild und Ton.', ready: true },
   ];
   // Small link tiles under the main tools.
   const LINKS = [
-    { id: 'immersive', icon: 'i-atmos', name: 'Dolby Atmos & DTS:X', desc: '3D-Audio', ready: false },
+    { id: 'immersive', icon: 'i-atmos', name: 'Dolby Atmos & DTS:X', desc: '3D-Audio', ready: true },
   ];
 
   const tools = {}, inited = {};
@@ -63,14 +63,14 @@
   }
 
   function crumb() {
-    const x = TOOLS.find(k => k.id === suite.current);
+    const x = TOOLS.concat(LINKS).find(k => k.id === suite.current);
     $('suiteCrumb').textContent = x ? t(x.name) : '';
     document.title = x ? t(x.name) + ' · Audionalyst' : 'Audionalyst';
   }
 
   function routeFromHash() {
     const id = (location.hash || '').replace(/^#\/?/, '');
-    return tools[id] && TOOLS.some(k => k.id === id && k.ready) ? id : 'home';
+    return tools[id] && TOOLS.concat(LINKS).some(k => k.id === id && k.ready) ? id : 'home';
   }
 
   function show(id) {

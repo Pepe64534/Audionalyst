@@ -318,7 +318,9 @@ function init() {
   (async () => {
     try {
       if (typeof WebAssembly === 'undefined' || typeof DecompressionStream === 'undefined' || typeof Worker === 'undefined') throw new Error('old');
-      await Engine.init(); st.version = Engine.version; st.engineReady = true; sysMsg = null;
+      while (st.checking) await new Promise(r => setTimeout(r, 200));   // another generator is checking right now
+      if (!st.engineReady) { st.checking = true; try { await Engine.init(); st.version = Engine.version; st.engineReady = true; } finally { st.checking = false; } }
+      sysMsg = null;
     } catch (e) {
       const m = String(e.message || e);
       sysMsg = () => `<span class="bad">● ${esc((m === 'old' ? T('Dieser Browser ist zu alt (WebAssembly, Worker oder DecompressionStream fehlt). ', 'This browser is too old (WebAssembly, Worker or DecompressionStream missing). ')

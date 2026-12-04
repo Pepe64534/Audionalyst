@@ -8,10 +8,10 @@ Die Startseite zeigt die Werkzeuge als Kacheln:
 | Werkzeug | Stand |
 |---|---|
 | Audioanalysator | fertig |
-| Audiogenerator | kommt später |
+| Audiogenerator | fertig |
 | Videogenerator | kommt später |
 | A/V-Sync-Testgenerator | fertig |
-| Dolby Atmos & DTS:X (kleine Kachel) | kommt später |
+| Dolby Atmos & DTS:X (kleine Kachel) | fertig |
 
 Sprache (Deutsch, Englisch, Automatisch) und Theme gelten für die ganze Suite und werden im Browser gespeichert.
 
@@ -56,6 +56,25 @@ bitgenau gleich).
 - Extras: Vorschau der Bilder (Infotafel, normales Bild, Blitz) und Knopf „Im Analysator öffnen“.
 - Aufbau: Eingaben und Vorschau links, Knopf, Prüfbericht und Encoder-Angabe rechts in einem Kasten. Auf breiten Bildschirmen füllt die Seite das Fenster; gescrollt wird nur innerhalb der Kästen.
 
+## Audiogenerator
+
+Erzeugt Testsignale als Audiodatei oder als MKV/M2TS mit Bild. Übernommen 1:1 aus dem Audio-Teil des bisherigen
+Testdatei-Generators (geprüft: 21 Einstellungen, gleiche Dateien und gleiche Prüfberichte).
+
+- **Signale:** Sinuston, Rauschen (rosa/weiß, Hoch-/Tiefpass, korreliert oder nicht), logarithmischer Sweep,
+  Kanal-Ident (Ton läuft durch die Kanäle), Ton-Folge (Sync-Beeps, optional mit Rauschteppich), digitale Stille.
+- **Formate:** WAV (PCM), FLAC, MP3, AAC (M4A), Dolby Digital, Dolby Digital Plus, DTS, TrueHD; Mono bis 7.1.
+- **Mit Bild:** schwarz, Infotafel oder eigenes Bild, 720p oder 1080p.
+- **Prüfung** nach dem Erzeugen: Länge, Stille vor dem Signal, Frequenz, Pegel, Kanalbelegung, Stille auf den übrigen Kanälen, Bild.
+- Aufbau wie beim A/V-Sync-Testgenerator: Eingaben links, Vorschau der Kanäle in der Mitte, Prüfbericht rechts.
+
+## Dolby Atmos & DTS:X
+
+Atmos und DTS:X lassen sich mit freien Werkzeugen nicht erzeugen. Die Seite listet geprüftes Testmaterial aus
+Originalquellen (Dolby-Dateien zum Laden, Spears & Munsil als Disc) und prüft geladene oder selbst ausgewählte
+Dateien: Fingerabdruck (SHA-256), Spuren, Atmos-Kennung, vollständiges Decodieren, Pegel je Kanal und
+Ton-zu-Blitz-Abstand. Die Links brauchen Internet, die Prüfung nicht.
+
 ## Starten
 
 Voraussetzung: [Node.js](https://nodejs.org) ab Version 18.
@@ -99,6 +118,8 @@ src/shared/      gemeinsam für alle Werkzeuge: Themes, Sprachen, Grund-CSS, Hel
 src/analyser/    der Audioanalysator (Ansicht, Panels, Wiedergabe)
 src/gen/         gemeinsam für die Generatoren: Codecs, Signale, ffmpeg-Ablauf, Prüfung, Bericht
 src/avsync/      der A/V-Sync-Testgenerator
+src/audiogen/    der Audiogenerator
+src/immersive/   die Seite Dolby Atmos & DTS:X
 assets/          Schrift für die Infotafel im Video (DejaVu Sans Mono, Teilmenge)
 src/core/        Byte-Helfer, FFT + Fensterfunktionen, MD5, PCM-Decoder
 src/parsers/     eigene Container-Parser (WAV, AIFF, MP3, ADTS, FLAC, Ogg, MP4) für Details, die ffprobe nicht zeigt
