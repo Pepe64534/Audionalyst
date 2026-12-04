@@ -10,7 +10,7 @@ Die Startseite zeigt die Werkzeuge als Kacheln:
 | Audioanalysator | fertig |
 | Audiogenerator | kommt später |
 | Videogenerator | kommt später |
-| A/V-Sync-Testgenerator | kommt später |
+| A/V-Sync-Testgenerator | fertig |
 | Dolby Atmos & DTS:X (kleine Kachel) | kommt später |
 
 Sprache (Deutsch, Englisch, Automatisch) und Theme gelten für die ganze Suite und werden im Browser gespeichert.
@@ -36,6 +36,20 @@ Gedacht für Testzwecke, deshalb liegt der Schwerpunkt auf **genauen Messwerten*
 - **Spektrum:** gemittelt und Max-Hold über Auswahl, sichtbaren Bereich oder ganze Datei, mit Spitzenliste.
 - **Gegenprüfung:** misst auf Knopfdruck ein zweites Mal mit ffmpeg (`ebur128`, `astats`) und zeigt die Abweichungen.
 - **Themes:** Automatisch, Hell, Dunkel, Studio, Gruvbox, Dracula, Hoher Kontrast.
+
+## A/V-Sync-Testgenerator
+
+Erzeugt Testvideos zum Messen des Versatzes zwischen Bild und Ton: Bei jedem weißen Blitz-Frame beginnt
+ein Ton-Burst, auf das Sample genau (optional mit gewolltem Versatz). Übernommen 1:1 aus dem Video-Teil
+des bisherigen Testdatei-Generators; gleiche Einstellungen, gleiche Dateien (geprüft: Bild- und Tonspur
+bitgenau gleich).
+
+- **Container:** MKV, M2TS (Blu-ray), MP4, MOV, AVI. **Ton:** PCM, AAC, Dolby Digital, Dolby Digital Plus,
+  DTS, TrueHD, Mono bis 7.1. **Bild:** H.264, 720p bis 2160p, 23,976 bis 60 fps.
+- Infotafel am Anfang, Framezähler, Rauschteppich (rosa, weiß oder Sinus) als Hintergrund.
+- **Prüfung** nach dem Erzeugen: Streams, jedes einzelne Bild, jeder Ton, Versatz, Pegel, Frequenz,
+  Stille in ungenutzten Kanälen. Erst danach wird die Datei zum Speichern angeboten.
+- Extras: Vorschau der Bilder (Infotafel, normales Bild, Blitz) und Knopf „Im Analysator öffnen“.
 
 ## Starten
 
@@ -78,6 +92,9 @@ Danach gibt es zwei Versionen:
 src/suite/       Startseite, gemeinsame Kopfzeile, Umschalten zwischen den Werkzeugen
 src/shared/      gemeinsam für alle Werkzeuge: Themes, Sprachen, Grund-CSS, Helfer, Asset-Lader
 src/analyser/    der Audioanalysator (Ansicht, Panels, Wiedergabe)
+src/gen/         gemeinsam für die Generatoren: Codecs, Signale, ffmpeg-Ablauf, Prüfung, Bericht
+src/avsync/      der A/V-Sync-Testgenerator
+assets/          Schrift für die Infotafel im Video (DejaVu Sans Mono, Teilmenge)
 src/core/        Byte-Helfer, FFT + Fensterfunktionen, MD5, PCM-Decoder
 src/parsers/     eigene Container-Parser (WAV, AIFF, MP3, ADTS, FLAC, Ogg, MP4) für Details, die ffprobe nicht zeigt
 src/analysis/    Messungen (Pegel, True Peak, Lautheit, Spektrum, ...), reines JavaScript ohne DOM
@@ -128,4 +145,5 @@ npm test
 
 ## Lizenz
 
-GPL-3.0. ffmpeg.wasm (`@ffmpeg/core`) steht ebenfalls unter GPL. Die Schrift IBM Plex steht unter der SIL Open Font License.
+GPL-3.0. ffmpeg.wasm (`@ffmpeg/core`) steht ebenfalls unter GPL. Die Schrift IBM Plex steht unter der SIL Open Font License,
+DejaVu Sans Mono (Infotafel im Video) unter der freien Bitstream-Vera-/DejaVu-Lizenz.

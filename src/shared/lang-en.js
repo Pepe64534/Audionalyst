@@ -156,5 +156,20 @@
     'Wert bei A': 'Value at A', 'dBFS bei A': 'dBFS at A', 'Wert bei B': 'Value at B', 'dBFS bei B': 'dBFS at B', 'Differenz B − A': 'Difference B − A',
     'Pegel bei F1 (dB)': 'Level at F1 (dB)', 'Pegel bei F2 (dB)': 'Level at F2 (dB)', 'F2 − F1 (dB)': 'F2 − F1 (dB)',
     'Pegel bei F1/F2: Spektrogramm-Wert zum Zeitpunkt von Cursor A, mit FFT-Größe und Fenster der Ansicht, Skala Sinus-Amplitude.': 'Level at F1/F2: spectrogram value at the time of cursor A, using the FFT size and window of the view, scale sine amplitude.',
+    // ---- A/V-sync generator ----
+    'Video erzeugen und prüfen': 'Generate and check video', 'Ton': 'Audio', 'Bild': 'Picture', 'Blitz und Ton': 'Flash and tone',
+    'Audio-Codec': 'Audio codec', 'Abtastrate': 'Sample rate', 'Bitrate / Bittiefe': 'Bitrate / bit depth', 'Kanäle': 'Channels', 'Ton auf Kanal': 'Tone on channel',
+    'Auflösung': 'Resolution', '3840 × 2160 (langsam)': '3840 × 2160 (slow)', 'Bildrate': 'Frame rate', '23,976': '23.976', '29,97': '29.97', '59,94': '59.94',
+    'Länge (s)': 'Length (s)', 'Blitz alle … s': 'Flash every … s', 'Blitzdauer (Frames)': 'Flash duration (frames)', 'Tonfrequenz (Hz)': 'Tone frequency (Hz)',
+    'Pegel (dBFS Spitze)': 'Level (dBFS peak)', 'Ton-Versatz (ms)': 'Audio offset (ms)', '0 = exakt synchron. Positiv = Ton später.': '0 = exactly in sync. Positive = audio later.',
+    'Infotafel 2 s am Anfang zeigen': 'Show info card for 2 s at start', 'Framezähler einblenden': 'Show frame counter', 'Rauschteppich (Hintergrund)': 'Background noise floor',
+    'Art des Hintergrunds': 'Background type', 'Rosa Rauschen': 'Pink noise', 'Weißes Rauschen': 'White noise', 'Sinuston': 'Sine tone',
+    'Hintergrund-Pegel (dBFS RMS)': 'Background level (dBFS RMS)', 'Hintergrund-Sinus (Hz)': 'Background sine (Hz)',
+    'Läuft auf denselben Kanälen wie der Ton, nicht auf dem Subwoofer-Kanal (LFE). Beginnt 0,1 s nach der Infotafel (rund eine Blitz-Periode vor dem ersten Blitz), mit 50 ms Einblendung (kein Knacken, das ein Messgerät als Ton werten könnte).': 'Runs on the same channels as the tone, not on the subwoofer channel (LFE). Starts 0.1 s after the info card (about one flash interval before the first flash), with a 50 ms fade-in (no click a meter could mistake for a tone).',
+    'Zeitleiste um einen Blitz': 'Timeline around one flash', 'Vorschau der Bilder': 'Preview of the pictures',
+    'So sieht das Video aus. Gleiche Schrift und Aufteilung wie in der erzeugten Datei, nur verkleinert.': 'This is how the video looks. Same font and layout as in the generated file, just smaller.',
+    'Prüfbericht': 'Test report',
+    'Nach dem Erzeugen wird die Datei hier vollständig geprüft: Streams, jedes Bild, jeder Ton, Versatz auf das Sample genau.': 'After generating, the file is fully checked here: streams, every frame, every tone, offset to the exact sample.',
+    'Encoder neu gestartet': 'Encoder restarted',
   };
 })(globalThis.AA = globalThis.AA || {});

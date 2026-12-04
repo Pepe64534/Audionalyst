@@ -31,6 +31,15 @@
     return data;
   })());
 
+  /** Bytes of an asset (Promise of Uint8Array): embedded data, otherwise fetched next to index.html. */
+  AA.assetBytes = async (name) => {
+    const d = await AA.assetData(name);
+    if (d != null) return typeof d === 'string' ? new TextEncoder().encode(d) : d.slice(); // copy: callers may transfer it
+    const r = await fetch(new URL(name, location.href).href);
+    if (!r.ok) throw new Error(name + ': ' + r.status);
+    return new Uint8Array(await r.arrayBuffer());
+  };
+
   /** URL of an asset (Promise). */
   AA.asset = (name) => cache[name] || (cache[name] = (async () => {
     const data = await AA.assetData(name);

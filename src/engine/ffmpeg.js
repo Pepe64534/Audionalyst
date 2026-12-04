@@ -17,8 +17,14 @@
       };
       this.worker.onerror = (e) => { for (const p of this.pending.values()) p.reject(new Error('ffmpeg-Worker: ' + (e.message || AA.t('Fehler')))); this.pending.clear(); };
     }
-    call(type, data) {
-      return new Promise((resolve, reject) => { const id = ++this.n; this.pending.set(id, { resolve, reject }); this.worker.postMessage({ id, type, data }); });
+    call(type, data, transfer) {
+      return new Promise((resolve, reject) => { const id = ++this.n; this.pending.set(id, { resolve, reject }); this.worker.postMessage({ id, type, data }, transfer || []); });
+    }
+    /** Stop the worker and free its memory (pending calls fail). */
+    terminate() {
+      try { this.worker && this.worker.terminate(); } catch (e) { }
+      for (const p of this.pending.values()) p.reject(new Error(AA.t('Encoder neu gestartet')));
+      this.pending.clear(); this.loaded = null;
     }
     load() {
       if (!this.loaded) {

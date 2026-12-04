@@ -12,9 +12,12 @@ const MAIN = [
   'analysis/measure.js', 'engine/ffmpeg.js',
   'suite/previews.js', 'suite/suite.js',
   'analyser/view.js', 'analyser/player.js', 'analyser/panels.js', 'analyser/app.js',
+  'gen/core.js', 'avsync/app.js',
 ];
-const CSS = ['shared/base.css', 'analyser/styles.css'];
-const VIEWS = { analyser: 'analyser/view.html' };
+const CSS = ['shared/base.css', 'analyser/styles.css', 'avsync/styles.css'];
+const VIEWS = { analyser: 'analyser/view.html', avsync: 'avsync/view.html' };
+// small files next to index.html (embedded in the offline file): DejaVu Sans Mono subset for the info card (drawtext)
+const FILES = { 'dejavu-sans-mono.ttf': 'assets/dejavu-sans-mono-subset.ttf' };
 const WORKER = ['core/bytes.js', 'core/fft.js', 'analysis/measure.js', 'workers/analysis.js'];
 
 const out = process.argv[2] || 'dist';
@@ -41,6 +44,7 @@ const ffworker = src('workers/ffworker.js');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'analysis-worker.js'), worker);
 fs.writeFileSync(path.join(out, 'ffworker.js'), ffworker);
+for (const [n, f] of Object.entries(FILES)) fs.copyFileSync(f, path.join(out, n));
 const core = process.env.FFCORE || 'node_modules/@ffmpeg/core/dist/umd';
 if (!fs.existsSync(path.join(core, 'ffmpeg-core.wasm'))) { console.error('ffmpeg-core fehlt: bitte zuerst "npm install" ausführen'); process.exit(1); }
 for (const f of ['ffmpeg-core.js', 'ffmpeg-core.wasm']) {
@@ -54,6 +58,7 @@ if (process.env.NO_OFFLINE !== '1') {
   const text = (name, s) => { if (/<\/script/i.test(s)) throw new Error(name + ' contains </script'); return `<script type="text/plain" id="asset:${name}">${s}</script>\n`; };
   const bin = (name, buf) => `<script type="text/plain" id="asset:${name}" data-enc="b64" data-gz="1">${zlib.gzipSync(buf, { level: 9 }).toString('base64')}</script>\n`;
   const assets = text('analysis-worker.js', worker) + text('ffworker.js', ffworker)
+    + Object.entries(FILES).map(([n, f]) => bin(n, fs.readFileSync(f))).join('')
     + bin('ffmpeg-core.js', fs.readFileSync(path.join(core, 'ffmpeg-core.js')))
     + bin('ffmpeg-core.wasm', fs.readFileSync(path.join(core, 'ffmpeg-core.wasm')));
   const i = html.lastIndexOf('<script>');
