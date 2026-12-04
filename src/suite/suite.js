@@ -100,6 +100,22 @@
     fillSelects(); renderHome();
 
     $('suiteTheme').onchange = (e) => { AA.prefs.set('theme', e.target.value); applyTheme(); };
+    // full screen for the whole suite (hidden where the browser does not allow it, e.g. inside some frames)
+    const fsBtn = $('suiteFull'), root = document.documentElement;
+    const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const fsSync = () => {
+      fsBtn.querySelector('use').setAttribute('href', fsOn() ? '#i-fsx' : '#i-fs');
+      fsBtn.title = t(fsOn() ? 'Vollbild beenden' : 'Vollbild');
+    };
+    if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
+      fsBtn.hidden = false;
+      fsBtn.onclick = () => {
+        if (fsOn()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        else { const r = (root.requestFullscreen || root.webkitRequestFullscreen).call(root); if (r && r.catch) r.catch(() => {}); }
+      };
+      document.addEventListener('fullscreenchange', fsSync); document.addEventListener('webkitfullscreenchange', fsSync);
+      fsSync();
+    }
     $('suiteLang').onchange = (e) => { AA.prefs.set('lang', e.target.value); applyLang(); };
     $('suiteHome').onclick = (e) => { e.preventDefault(); go('home'); };
     $('homeTools').onclick = (e) => { const a = e.target.closest('a.tool'); if (a) { e.preventDefault(); go(a.getAttribute('href').slice(1)); } };

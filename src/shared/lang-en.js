@@ -183,6 +183,7 @@
     'Folgen': 'Follow', 'Aus': 'Off', 'Seitenweise': 'Page by page', 'Mitlaufend (Linie in der Mitte)': 'Continuous (line in the centre)',
     'aus': 'off', 'seitenweise': 'page by page', 'mitlaufend': 'continuous',
     'Ansicht folgt der Abspiel-Linie: aus, seitenweise oder mitlaufend': 'View follows the play line: off, page by page or continuous',
+    'Vollbild': 'Full screen', 'Vollbild beenden': 'Exit full screen', 'Vollbild (F11)': 'Full screen (F11)',
     // ---- audio generator, Atmos & DTS:X ----
     "Läuft auf denselben Kanälen wie der Ton, nicht auf dem Subwoofer-Kanal (LFE). Beginnt nach der Stille am Anfang, mit 50 ms Einblendung (kein Knacken, das ein Messgerät als Ton werten könnte).": "Runs on the same channels as the tone, not on the subwoofer channel (LFE). Starts after the leading silence, with a 50 ms fade-in (no click a meter could mistake for a tone).",
     "Rauschen": "Noise",
