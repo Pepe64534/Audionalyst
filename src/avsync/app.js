@@ -131,6 +131,7 @@ function syncChips() {
 // short summaries in the card headers, unit text of the flash duration
 function syncUI(c) {
   syncChips();
+  if (!$('v_hsA')) return;   // only in the card layout
   const cd = CODECS[c.codec], L = LAYOUTS[c.lay], opt = $('v_br').selectedOptions[0];
   $('v_hsA').textContent = [c.cont.toUpperCase(), cd.label.split(' –')[0].split(' (')[0], kHzL(c.SR), opt ? opt.textContent : '', L.label].filter(Boolean).join(' · ');
   const fpsTxt = $('v_fps').selectedOptions[0] ? $('v_fps').selectedOptions[0].textContent : '';
@@ -147,23 +148,25 @@ function vDraw(c) {
   const flen = ok ? Math.min(c.flen, 12) : 2, frameMs = 1000 / c.fps, off = Number.isFinite(c.off) ? c.off : 0;
   const nF = Math.max(8, Math.min(24, Math.floor(W / 26))), pre = Math.floor((nF - flen) / 2), x0 = 8, x1 = W - 8, fw = (x1 - x0) / nF;
   const msToX = ms => x0 + (ms / frameMs + pre) * fw;
-  let s = `<text class="tx" x="${x0}" y="15">${T('Bild', 'Picture')}</text>`;
   const compact = H < 140;   // small rough preview: no labels under the curve
-  for (let i = 0; i < nF; i++) { const on = i >= pre && i < pre + flen; s += `<rect x="${x0 + i * fw + 1.5}" y="20" width="${fw - 3}" height="${H * 0.28}" class="fr${on ? ' on' : ''}"/>`; }
-  const yA = 20 + H * 0.28 + 20, amp = Math.min(40, (H - yA - (compact ? 4 : 24)) / 2), yM = yA + amp + 2;
-  s += `<text class="tx" x="${x0}" y="${yA - 6}">${T('Ton', 'Audio')}</text>`;
+  let s = `<text class="tx" x="${x0}" y="${H < 140 ? 15 : 20}">${T('Bild', 'Picture')}</text>`;
+  // geometry of the original; a tighter variant for small previews
+  const fy = compact ? 20 : 30, fh = H * (compact ? 0.28 : 0.3);
+  for (let i = 0; i < nF; i++) { const on = i >= pre && i < pre + flen; s += `<rect x="${x0 + i * fw + 1.5}" y="${fy}" width="${fw - 3}" height="${fh}" class="fr${on ? ' on' : ''}"/>`; }
+  const yA = fy + fh + (compact ? 20 : 34), amp = compact ? Math.min(40, (H - yA - 4) / 2) : Math.min(40, H * 0.14), yM = yA + amp + (compact ? 2 : 6);
+  s += `<text class="tx" x="${x0}" y="${yA - (compact ? 6 : 10)}">${T('Ton', 'Audio')}</text>`;
   const xa = msToX(off), xb = msToX(off + flen * frameMs), cyc = Math.min(((c.freq || 1000) * flen * frameMs) / 1000, Math.abs(xb - xa) / 3), steps = Math.max(2, Math.round(cyc * 8));
   let p = `M${x0},${yM} L${Math.max(x0, Math.min(x1, xa))},${yM}`;
   for (let i = 0; i <= steps; i++) { const x = xa + (xb - xa) * i / steps; if (x < x0 || x > x1) continue; p += ` L${x.toFixed(1)},${(yM - Math.sin(i / steps * cyc * 2 * Math.PI) * amp).toFixed(1)}`; }
   p += ` L${Math.min(x1, Math.max(x0, xb))},${yM} L${x1},${yM}`;
   if (c.fl && c.fl.on) { const hb = Math.max(2, amp * Math.pow(10, (c.fl.lvl - 3.0103 * 0 - c.lvl) / 20) * (c.fl.type === 'sine' ? Math.SQRT2 : 3));
     s += `<rect x="${x0}" y="${(yM - hb).toFixed(1)}" width="${x1 - x0}" height="${(2 * hb).toFixed(1)}" class="bgf"/>`;
-    s += `<text x="${x1}" y="${(yA - 6).toFixed(1)}" text-anchor="end" class="tx2">${esc(T('Hintergrund: ', 'Background: ') + flName(c.fl) + ' ' + nf(c.fl.lvl, 0) + ' dBFS RMS')}</text>`; }
+    s += `<text x="${x1}" y="${(compact ? yA - 6 : yM + amp + 18).toFixed(1)}" text-anchor="end" class="tx2">${esc(T('Hintergrund: ', 'Background: ') + flName(c.fl) + ' ' + nf(c.fl.lvl, 0) + ' dBFS RMS')}</text>`; }
   s += `<path class="wv" d="${p}"/>`;
-  const xf = msToX(0); s += `<line x1="${xf}" y1="16" x2="${xf}" y2="${compact ? H - 2 : H - 18}" class="mk"/>`;
+  const xf = msToX(0); s += `<line x1="${xf}" y1="${compact ? 16 : 26}" x2="${xf}" y2="${compact ? H - 2 : H - 24}" class="mk"/>`;
   const lab = off === 0 ? T('Blitz und Ton beginnen gleichzeitig', 'Flash and tone start together') : `${T('Ton', 'Audio')} ${off > 0 ? '+' : ''}${nf(off, 0)} ms`;
   const anc = xf > W * 0.6 ? 'end' : 'start';
-  if (!compact) s += `<text x="${xf + (anc === 'end' ? -8 : 8)}" y="${H - 4}" text-anchor="${anc}" class="tx">${esc(lab)}</text>`;
+  if (!compact) s += `<text x="${xf + (anc === 'end' ? -8 : 8)}" y="${H - 6}" text-anchor="${anc}" class="tx">${esc(lab)}</text>`;
   svg.innerHTML = s;
   if (ok) {
     const { N, ev } = vEvents(c), L = LAYOUTS[c.lay];
