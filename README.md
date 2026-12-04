@@ -35,6 +35,8 @@ Gedacht für Testzwecke, deshalb liegt der Schwerpunkt auf **genauen Messwerten*
   Frequenz F1/F2 mit Δf; Werte je Kanal im Tab „Cursor“. Tasten A/B setzen die Zeit-Cursor an die Mausposition.
   Messwerte als kleine Tabelle über der Ansicht (Zeilen Zeit, Pegel, Frequenz; Spalten 1, 2, Abstand); jede Cursor-Art einzeln an/aus,
   Einheit je Zeile wählbar (Zeit: s, ms, µs, Samples; Pegel: dBFS, linear, % FS; Frequenz: Hz, kHz).
+- **Folgen** (Knopf neben der Wiedergabe): die Ansicht folgt der grünen Abspiellinie. Über den kleinen Pfeil wählbar:
+  aus, seitenweise (blättert um, wenn die Linie den Rand erreicht) oder mitlaufend (Linie bleibt in der Mitte).
 - **Spektrum:** gemittelt und Max-Hold über Auswahl, sichtbaren Bereich oder ganze Datei, mit Spitzenliste.
 - **Gegenprüfung:** misst auf Knopfdruck ein zweites Mal mit ffmpeg (`ebur128`, `astats`) und zeigt die Abweichungen.
 - **Themes:** Automatisch, Hell, Dunkel, Studio, Gruvbox, Dracula, Hoher Kontrast.

@@ -2,7 +2,7 @@
 (function (AA) {
   'use strict';
   const U = AA.ui, P = AA.panels, $ = U.$, t = (s, v) => AA.t(s, v), L = (s, v) => AA.L(s, v);
-  const DEFAULTS = { curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'db', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
+  const DEFAULTS = { follow: 'page', curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'db', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
   const MAX_OWN_PARSE = 768 * 1024 * 1024;
 
   const app = {
@@ -427,9 +427,13 @@
     const v = app.display;
     if (p == null) { v.playhead = null; v.invalidate('ov'); updateLcd(); return; }
     v.playhead = p;
-    if ($('bFollow').classList.contains('on')) {
+    const fm = app.settings.follow;
+    if (fm === 'page') {   // jump a page when the line leaves the view
       const end = v.start + v.contentW() * v.spp;
       if (p > end || p < v.start) { v.start = p - v.contentW() * v.spp * 0.05; v.clampView(); v.invalidate(); }
+    } else if (fm === 'center') {   // line stays in the middle, the signal moves underneath
+      const s0 = v.start; v.start = p - v.contentW() * v.spp / 2; v.clampView();
+      if (v.start !== s0) v.invalidate();
     }
     v.invalidate('ov'); updateLcd();
     requestAnimationFrame(tick);
@@ -467,7 +471,21 @@
     $('bStop').onclick = () => { app.player.stop(); };
     $('bStart').onclick = () => { if (!app.cur) return; D.setCursor(0); D.start = 0; D.clampView(); D.invalidate(); };
     $('bLoop').onclick = () => { app.player.loop = !app.player.loop; $('bLoop').classList.toggle('on', app.player.loop); };
-    $('bFollow').onclick = () => $('bFollow').classList.toggle('on');
+    // follow the play line: off / page by page / centred
+    const FOLLOW = { off: 'aus', page: 'seitenweise', center: 'mitlaufend' };
+    const setFollow = (m) => {
+      S.follow = FOLLOW[m] ? m : 'page'; save();
+      $('bFollow').classList.toggle('on', S.follow !== 'off');
+      $('followMode').textContent = t(FOLLOW[S.follow]);
+      $('followMenu').querySelectorAll('button').forEach(b => { const on = b.dataset.f === S.follow; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    };
+    const menu = (open) => { $('followMenu').hidden = !open; $('bFollow').setAttribute('aria-expanded', open); };
+    $('bFollow').onclick = (e) => { e.stopPropagation(); menu($('followMenu').hidden); };
+    $('followMenu').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { setFollow(b.dataset.f); menu(false); } };
+    addEventListener('click', (e) => { if (!e.target.closest('.fwrap')) menu(false); });
+    app.cycleFollow = () => setFollow({ off: 'page', page: 'center', center: 'off' }[S.follow]);
+    app.setFollow = setFollow;
+    setFollow(S.follow);
     $('bZin').onclick = () => D.zoomAt(0.5, AA.Display.GUT + D.contentW() / 2);
     $('bZout').onclick = () => D.zoomAt(2, AA.Display.GUT + D.contentW() / 2);
     $('bZfit').onclick = () => D.fit();

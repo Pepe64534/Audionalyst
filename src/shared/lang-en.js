@@ -180,5 +180,8 @@
     'Blitz': 'Flash', 'alle': 'every', 'für': 'for', 'bei': 'at', 'Spitze': 'peak', 'Versatz': 'Offset', '0 = synchron · positiv = Ton später': '0 = in sync · positive = audio later',
     'Extras': 'Extras', 'Hintergrund': 'Background', 'Art': 'Type', 'Erzeugen und prüfen': 'Generate and check', '2160p (langsam)': '2160p (slow)',
     'Einheit': 'Unit', 'Abstand Δ': 'Difference Δ', 'zusätzlich': 'additional',
+    'Folgen': 'Follow', 'Aus': 'Off', 'Seitenweise': 'Page by page', 'Mitlaufend (Linie in der Mitte)': 'Continuous (line in the centre)',
+    'aus': 'off', 'seitenweise': 'page by page', 'mitlaufend': 'continuous',
+    'Ansicht folgt der Abspiel-Linie: aus, seitenweise oder mitlaufend': 'View follows the play line: off, page by page or continuous',
   };
 })(globalThis.AA = globalThis.AA || {});

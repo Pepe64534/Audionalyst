@@ -254,10 +254,29 @@
       this.laneLabel(ctx, ln, css, this.names[ln.ch]);
     }
 
+    // continuous follow during playback: render ahead of the view so the scrolling image stays filled
+    specAhead() { const a = this.app; return !!(a && a.player && a.player.playing && a.settings && a.settings.follow === 'center'); }
+    specCovered() {
+      const cw = Math.round(this.contentW());
+      for (const ln of (this._lanes || [])) {
+        if (ln.type !== 'spec') continue;
+        const c = this.specCache.get(ln.ch);
+        if (!c || c.key !== this.specKey(ln, cw) || c.spp !== this.spp) return false;
+        // visible range plus half a page of reserve must lie inside the cached image
+        if (this.start < c.start || this.start + 1.5 * cw * this.spp > c.start + c.canvas.width * c.spp) return false;
+      }
+      return true;
+    }
     scheduleSpec() {
+      if (!this.doc || this.mode === 'wave') { clearTimeout(this.specTimer); return; }
+      if (this.specAhead()) {
+        // no debounce while following: the view moves every frame, so a reset timer would never fire
+        if (this.specBusy || this.specTimer || this.specCovered()) return;
+        this.specTimer = setTimeout(() => { this.specTimer = 0; this.computeSpec(); }, 0);
+        return;
+      }
       clearTimeout(this.specTimer);
-      if (!this.doc || this.mode === 'wave') return;
-      this.specTimer = setTimeout(() => this.computeSpec(), 90);
+      this.specTimer = setTimeout(() => { this.specTimer = 0; this.computeSpec(); }, 90);
     }
 
     async computeSpec() {
@@ -266,15 +285,18 @@
       if (!lanes.length) return;
       const d = this.doc, cw = Math.round(this.contentW());
       const start = this.start, spp = this.spp;
+      const ahead = this.specAhead(), iw = ahead ? cw * 3 : cw; // image width: three pages ahead while following
+      this.specBusy = true;
+      try {
       const N = this.spec.size, win = AA.dsp.getWindow(this.spec.window, N), fft = AA.dsp.getFFT(N);
       const norm = 4 / (win.sum * win.sum), range = this.spec.range, lut = U.colormap(this.spec.map);
       const buf = new Float64Array(N), pw = new Float64Array(N / 2 + 1), acc = new Float64Array(N / 2 + 1);
       for (const ln of lanes) {
         const key = this.specKey(ln, cw);
         const cached = this.specCache.get(ln.ch);
-        if (cached && cached.key === key && cached.start === start && cached.spp === spp) continue;
-        const H = ln.h, cv = document.createElement('canvas'); cv.width = cw; cv.height = H;
-        const cx = cv.getContext('2d'), img = cx.createImageData(cw, H), px = new Uint32Array(img.data.buffer);
+        if (cached && cached.key === key && cached.start === start && cached.spp === spp && cached.canvas.width >= iw) continue;
+        const H = ln.h, cv = document.createElement('canvas'); cv.width = iw; cv.height = H;
+        const cx = cv.getContext('2d'), img = cx.createImageData(iw, H), px = new Uint32Array(img.data.buffer);
         // row -> bin range table
         const rows = new Int32Array(H * 2);
         for (let y = 0; y < H; y++) {
@@ -286,7 +308,7 @@
         const x = d.channels[ln.ch];
         const per = spp > N ? Math.min(4, Math.ceil(spp / N)) : 1;
         let t0 = performance.now();
-        for (let col = 0; col < cw; col++) {
+        for (let col = 0; col < iw; col++) {
           const colStart = start + col * spp;
           acc.fill(0);
           for (let f = 0; f < per; f++) {
@@ -303,7 +325,7 @@
             const dbv = m > 0 ? 10 * Math.log10(m * norm) : -400;
             let ci = Math.round((dbv + range) / range * 255);
             ci = ci < 0 ? 0 : ci > 255 ? 255 : ci;
-            px[y * cw + col] = lut[ci];
+            px[y * iw + col] = lut[ci];
           }
           if (performance.now() - t0 > 30) {
             await new Promise(r => setTimeout(r, 0));
@@ -316,6 +338,7 @@
         this.dirty.main = true; this.invalidate('main');
         if (gen !== this.specGen) return;
       }
+      } finally { if (gen === this.specGen) this.specBusy = false; }
     }
 
     /** Level in dB at frequency f near sample s for hover readout. */

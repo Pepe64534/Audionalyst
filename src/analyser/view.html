@@ -6,7 +6,14 @@
     <button class="b" id="bPlay" data-t-title="Abspielen / Pause (Leertaste)"><svg class="i f"><use href="#i-play"/></svg></button>
     <button class="b" id="bStop" data-t-title="Stopp"><svg class="i f"><use href="#i-stop"/></svg></button>
     <button class="b" id="bLoop" data-t-title="Auswahl in Schleife (L)"><svg class="i"><use href="#i-loop"/></svg></button>
-    <button class="b on" id="bFollow" data-t-title="Ansicht folgt der Wiedergabe"><svg class="i"><use href="#i-follow"/></svg></button>
+    <span class="fwrap">
+      <button class="b on" id="bFollow" data-t-title="Ansicht folgt der Abspiel-Linie: aus, seitenweise oder mitlaufend" aria-haspopup="true" aria-expanded="false"><svg class="i"><use href="#i-follow"/></svg><span data-t>Folgen</span><span class="fmode" id="followMode"></span><span class="caret">▾</span></button>
+      <div class="fmenu" id="followMenu" role="menu" hidden>
+        <button role="menuitemradio" data-f="off" data-t>Aus</button>
+        <button role="menuitemradio" data-f="page" data-t>Seitenweise</button>
+        <button role="menuitemradio" data-f="center" data-t>Mitlaufend (Linie in der Mitte)</button>
+      </div>
+    </span>
     <div class="lcd" id="lcd" data-t-title="Klicken: Zeitformat wechseln">
       <div class="meta"><div id="lcdRate">– kHz</div><div id="lcdCh">–</div></div>
       <div class="t" id="lcdTime">0:00:00.000</div>
