@@ -10,7 +10,7 @@ const MAIN = [
   'core/bytes.js', 'core/fft.js', 'core/pcm.js',
   'parsers/id3.js', 'parsers/riff.js', 'parsers/mpeg.js', 'parsers/xiph.js', 'parsers/mp4.js', 'parsers/index.js',
   'analysis/measure.js', 'engine/ffmpeg.js',
-  'suite/suite.js',
+  'suite/previews.js', 'suite/suite.js',
   'analyser/view.js', 'analyser/player.js', 'analyser/panels.js', 'analyser/app.js',
 ];
 const CSS = ['shared/base.css', 'analyser/styles.css'];

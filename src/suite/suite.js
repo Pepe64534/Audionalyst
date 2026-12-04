@@ -28,6 +28,7 @@
   function tileHtml(x, small) {
     const tag = x.ready ? 'a' : 'div';
     return `<${tag} class="tool${small ? ' small' : ''}${x.ready ? '' : ' off'}"${x.ready ? ` href="#${x.id}"` : ' aria-disabled="true"'}>
+      ${small ? '' : `<span class="pv">${AA.previews.get(x.id)}</span>`}
       <span class="ti"><svg class="i"><use href="#${x.icon}"/></svg></span>
       <span class="tt"><b>${AA.ui.esc(t(x.name))}</b><span>${AA.ui.esc(t(x.desc))}</span></span>
       ${x.ready ? '' : `<span class="badge">${AA.ui.esc(t('kommt später'))}</span>`}

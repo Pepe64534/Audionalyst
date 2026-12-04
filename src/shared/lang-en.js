@@ -5,7 +5,6 @@
   AA.i18nEN = {
     // ---- suite ----
     'Werkzeuge zum Messen und Testen von Audio und Video. Alles läuft lokal auf deinem Rechner, ohne Internet.': 'Tools for measuring and testing audio and video. Everything runs locally on your computer, no internet needed.',
-    'Theme und Sprache gelten für alle Werkzeuge der Suite.': 'Theme and language apply to every tool in the suite.',
     'Startseite': 'Home', 'Theme': 'Theme', 'Sprache': 'Language', 'kommt später': 'coming later',
     'Theme: Automatisch': 'Theme: Automatic', 'Theme: {n}': 'Theme: {n}', 'Sprache: Automatisch': 'Language: Automatic', 'Sprache: {n}': 'Language: {n}',
     'Audioanalysator': 'Audio analyser',
