@@ -505,7 +505,10 @@
       H.tx = ev.clientX; H.ty = ev.clientY - 52;
       shake(st, ev);
       const hit = explainAt(ev.clientX, ev.clientY); st.hit = hit;
-      showSpot(hit && performance.now() >= H.madUntil ? rectOf(hit) : null); H.expr = hit ? 'wow' : 'idle';
+      // angry, but now calmly dragged onto something (at most one turn lately): he calms down at once
+      const now = performance.now();
+      if (hit && now < H.madUntil && st.rev.filter(t => now - t < 600).length < 2) H.madUntil = 0;
+      showSpot(hit && now >= H.madUntil ? rectOf(hit) : null); H.expr = hit ? 'wow' : 'idle';
       H.look = { x: 0, y: 1 };
     };
     const up = (ev) => {
@@ -517,7 +520,7 @@
       const br = H.btn.getBoundingClientRect();
       const mad = performance.now() < H.madUntil; H.madUntil = 0;
       if (ev.type === 'pointercancel' || (!mad && Math.hypot(ev.clientX - (br.left + br.width / 2), ev.clientY - (br.top + br.height / 2)) < 36)) return stop();
-      if (mad) return explain(Object.assign({ expr: 'angry' }, MAD[H.madN++ % MAD.length]));
+      if (mad) return sulk();
       explain(st.hit || { title: 'Hm …', text: 'Dazu weiß ich leider nichts. Zieh mich auf einen Knopf, eine Anzeige, eine Spur oder einen Messwert.', expr: 'think' });
     };
     addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
@@ -535,12 +538,12 @@
       H.madUntil = now + 1400;
     }
   }
-  const MAD = [
-    { title: 'He! Nicht schütteln!', text: 'Mir ist ganz schwindelig. Zieh mich lieber in Ruhe auf etwas, dann erkläre ich es dir.' },
-    { title: 'Grrr!', text: 'Ich bin doch kein Cocktail! Zieh mich ruhig und langsam auf etwas, das du nicht kennst.' },
-    { title: 'Jetzt reicht’s aber!', text: 'Wenn du mich so schüttelst, fallen mir noch die Brillengläser raus.' },
-  ];
-  H.madN = 0;
+  // let go while angry: no speech bubble, he just fumes for a moment, then calms down and goes back into his button
+  async function sulk() {
+    const tok = ++H.token; H.mode = 'explain'; H.bub.classList.remove('show'); showSpot(null); H.talk = 0; H.point = null; H.expr = 'angry';
+    await sleep(1800); if (tok !== H.token) return;
+    H.expr = 'idle'; await sleep(400); if (tok === H.token) stop();
+  }
   function begin(ev) {
     ++H.token; H.mode = 'explain'; H.bub.classList.remove('show'); H.talk = 0; H.point = null;
     if (!H.on) {

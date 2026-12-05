@@ -141,8 +141,8 @@ a.tool:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 /* ---- Harald (src/suite/buddy.js): guide figure, spotlight and speech bubble ---- */
 .hbtn,.harald{--hc:color-mix(in srgb,var(--wave) 72%,var(--ink));--hfill:color-mix(in srgb,var(--wave) 7%,var(--panel));--hcard:var(--panel)}
-.hbtn{height:34px;min-width:36px;padding:0 3px;touch-action:none;cursor:grab}
-.hbtn svg.hmini{width:32px;height:32px;overflow:visible}
+.hbtn{height:30px;min-width:32px;padding:0 3px;touch-action:none;cursor:grab}
+.hbtn svg.hmini{width:26px;height:26px;overflow:visible}
 /* the small one in the header: thicker lines and stronger colours, so he stays readable in every theme */
 .hbtn{--hc:color-mix(in srgb,var(--wave) 40%,var(--ink));--hfill:color-mix(in srgb,var(--wave) 22%,var(--panel2));--hcard:var(--panel)}
 .hmini .hl{stroke-width:9px}
