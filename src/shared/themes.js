@@ -22,11 +22,11 @@
       good: '#1f8f5f', warn: '#b7791f', bad: '#c53030', btn: '#ffffff', btnHover: '#eef3f8', btnActive: '#d4e2f0', focus: '#2b6cb0',
       lcd: '#f8fafc', lcdInk: '#111a24' } },
     { id: 'dunkel', name: { de: 'Dunkel', en: 'Dark' }, dark: true, c: {
-      bg: '#12161c', panel: '#1a1f27', panel2: '#202630', bar: '#171c23', line: '#2c3440', ink: '#e2e8ef', ink2: '#93a1b2',
-      wave: '#62b4dc', wave2: '#3b7393', onWave: '#0b1016', lane: '#151a21', lane2: '#191f27', grid: '#232a34', zero: '#3d4958',
-      accent: '#ff6b5b', sel: 'rgba(255,140,110,.18)', selEdge: 'rgba(255,107,91,.8)', cursor: '#ff6b5b', play: '#4fd19a',
-      good: '#4fd19a', warn: '#f0b54a', bad: '#ff6b5b', btn: '#222935', btnHover: '#2a3240', btnActive: '#34506a', focus: '#7cc4f0',
-      lcd: '#0c1015', lcdInk: '#9fe3ff' } },
+      bg: '#16181d', panel: '#1e2128', panel2: '#23262e', bar: '#1b1e24', line: '#30343d', ink: '#e8ebf0', ink2: '#9aa2ae',
+      wave: '#8fb3d9', wave2: '#4f6f91', onWave: '#10151c', lane: '#14161a', lane2: '#181a1f', grid: '#2a2e36', zero: '#454b56',
+      accent: '#e8806f', sel: 'rgba(232,128,111,.16)', selEdge: 'rgba(232,128,111,.8)', cursor: '#e8806f', play: '#7fc4a0',
+      good: '#7fc4a0', warn: '#e0b25a', bad: '#e8806f', btn: '#262a32', btnHover: '#2d313a', btnActive: '#33445a', focus: '#8fb3d9',
+      lcd: '#101215', lcdInk: '#a9cdf0' } },
     { id: 'studio', name: { de: 'Studio', en: 'Studio' }, dark: true, c: {
       bg: '#0b110e', panel: '#111a15', panel2: '#15201a', bar: '#0e1612', line: '#22332a', ink: '#d3eadc', ink2: '#83a593',
       wave: '#3ddc8c', wave2: '#1f7a4d', onWave: '#04140b', lane: '#0c1410', lane2: '#101a15', grid: '#1a2820', zero: '#2f4a3c',
@@ -66,6 +66,19 @@
       lcd: '#020a06', lcdInk: '#5fe0a8', genSet: '#2a1a20', genPic: '#0d5c3e', genPicInk: '#ffffff' } },
   ];
   const AUTO_LIGHT = 'hell', AUTO_DARK = 'dunkel';
+  // Depth and muted accent colours (used by src/shared/depth.css), one set for light and one for dark themes:
+  // edge dark outer border, hi top highlight, sh/shSm shadows, well background of input fields,
+  // g1-g4 colours of the group headings, t-* colour of each tool.
+  const DEPTH = {
+    dark: { edge: 'color-mix(in srgb,var(--bg) 45%,#000)', hi: 'rgba(255,255,255,.05)', sh: '0 8px 20px rgba(0,0,0,.35)',
+      shSm: '0 3px 10px rgba(0,0,0,.3)', well: 'color-mix(in srgb,var(--bg) 82%,#000)', glow: 'color-mix(in srgb,var(--wave) 12%,var(--bg))',
+      g1: '#c08a5a', g2: '#6f8fb8', g3: '#b07f97', g4: '#5f9e96',
+      't-analyser': '#6f8fb8', 't-audio-generator': '#8f82b5', 't-video-generator': '#c08a5a', 't-av-sync': '#5f9e96', 't-immersive': '#b07f97' },
+    light: { edge: 'color-mix(in srgb,var(--line) 75%,#4a5868)', hi: 'rgba(255,255,255,.9)', sh: '0 6px 16px rgba(30,45,70,.09),0 1px 2px rgba(30,45,70,.06)',
+      shSm: '0 2px 8px rgba(30,45,70,.08)', well: '#ffffff', glow: 'color-mix(in srgb,var(--wave) 10%,var(--bg))',
+      g1: '#a8713f', g2: '#4f72a0', g3: '#94607b', g4: '#3d847b',
+      't-analyser': '#4f72a0', 't-audio-generator': '#7465a3', 't-video-generator': '#ad7442', 't-av-sync': '#3d847b', 't-immersive': '#94607b' },
+  };
 
   function css() {
     return THEMES.map((t) => {
@@ -73,7 +86,8 @@
       if (missing.length) console.warn('Theme ' + t.id + ' ohne: ' + missing.join(', '));
       const vars = KEYS.concat(OPT.filter(k => k in t.c)).map(k => '--' + k + ':' + t.c[k]).join(';');
       const sel = t.id === AUTO_LIGHT ? ':root,[data-skin=' + t.id + ']' : '[data-skin=' + t.id + ']';
-      return sel + '{color-scheme:' + (t.dark ? 'dark' : 'light') + ';' + vars + '}';
+      const d = DEPTH[t.dark ? 'dark' : 'light'], dv = Object.keys(d).map(k => '--' + k + ':' + d[k]).join(';');
+      return sel + '{color-scheme:' + (t.dark ? 'dark' : 'light') + ';' + vars + ';' + dv + '}';
     }).join('\n');
   }
 

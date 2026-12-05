@@ -3,6 +3,8 @@
 (function (AA) {
   'use strict';
   AA.i18nEN = {
+    // ---- generator setting groups ----
+    'Länge': 'Length', 'Format': 'Format', 'Testbild': 'Test pattern', 'Bild und Zeit': 'Picture and timing', 'Farbe und Helligkeit': 'Colour and brightness', 'Codec und Datei': 'Codec and file', 'Datei und Codecs': 'File and codecs', 'Bild': 'Picture', 'Blitz und Ton': 'Flash and tone', 'Extras': 'Extras', 'Ausgabe': 'Output', 'Testsignal': 'Test signal',
     // ---- suite ----
     'Werkzeuge zum Messen und Testen von Audio und Video. Alles läuft lokal auf deinem Rechner, ohne Internet.': 'Tools for measuring and testing audio and video. Everything runs locally on your computer, no internet needed.',
     'Startseite': 'Home', 'Theme': 'Theme', 'Sprache': 'Language', 'kommt später': 'coming later',

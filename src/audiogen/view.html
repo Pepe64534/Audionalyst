@@ -2,6 +2,7 @@
   <div class="gscroll"><div class="gwrap">
     <div class="gmain"><div class="ggrid">
       <form class="set" id="fa" autocomplete="off">
+        <div class="grp c1" data-t>Testsignal</div>
         <div class="full"><label for="a_sig">Signal</label>
           <select id="a_sig">
             <option value="sine" data-t>Sinuston</option>
@@ -37,13 +38,16 @@
         <div data-fl="a" data-flsine><label for="a_flf" data-t>Hintergrund-Sinus (Hz)</label><input id="a_flf" type="number" min="20" max="20000" step="1" value="50"></div>
         <div class="full hint" data-fl="a" data-t>Läuft auf denselben Kanälen wie der Ton, nicht auf dem Subwoofer-Kanal (LFE). Beginnt nach der Stille am Anfang, mit 50 ms Einblendung (kein Knacken, das ein Messgerät als Ton werten könnte).</div>
         <div data-for="ident"><label for="a_gap" data-t>Pause zwischen Kanälen (ms)</label><input id="a_gap" type="number" min="50" max="10000" step="10" value="500"></div>
+        <div class="grp c2" data-t>Länge</div>
         <div><label for="a_dur" data-t>Länge (s)</label><input id="a_dur" type="number" min="1" max="3600" step="1" value="30"></div>
         <div><label for="a_pre" data-t>Stille am Anfang (s)</label><input id="a_pre" type="number" min="0.1" max="10" step="0.1" value="0.5"></div>
+        <div class="grp c3" data-t>Format</div>
         <div><label for="a_codec" data-t>Format / Codec</label><select id="a_codec"></select></div>
         <div><label for="a_br" data-t>Bitrate / Bittiefe</label><select id="a_br"></select></div>
         <div><label for="a_sr" data-t>Abtastrate</label><select id="a_sr"></select></div>
         <div><label for="a_lay" data-t>Kanäle</label><select id="a_lay"></select></div>
         <div class="full"><span class="lbl" data-t>Signal auf Kanal</span><div class="chks" id="a_chs"></div></div>
+        <div class="grp c4" data-t>Ausgabe</div>
         <div class="full"><label for="a_out" data-t>Ausgabe</label><select id="a_out"></select>
           <div class="hint" data-t>Viele Blu-ray-Player spielen reine .ac3/.dts-Dateien per USB nicht ab. Als MKV/M2TS mit Bild klappt es meist.</div></div>
         <div data-out="video"><label for="a_pic" data-t>Bild</label><select id="a_pic"><option value="black" data-t>Schwarzer Bildschirm</option><option value="card" data-t>Infotafel (ganze Zeit)</option><option value="img" data-t>Eigenes Bild …</option></select></div>
