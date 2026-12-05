@@ -38,6 +38,48 @@
     }
   }
 
+  /** Power spectrum of a real signal with a complex FFT of half the size (about twice as fast as FFT.power).
+      Same result as FFT.power up to rounding. Used by the spectrogram. */
+  class RealFFT {
+    constructor(n) {
+      if (n < 4 || (n & (n - 1))) throw new Error('FFT-Größe muss Zweierpotenz sein');
+      const m = n / 2; this.n = n; this.m = m;
+      this.rev = new Uint32Array(m); const bits = Math.log2(m);
+      for (let i = 0; i < m; i++) { let r = 0; for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b); this.rev[i] = r; }
+      this.cos = new Float64Array(m / 2 || 1); this.sin = new Float64Array(m / 2 || 1);
+      for (let i = 0; i < m / 2; i++) { this.cos[i] = Math.cos(2 * Math.PI * i / m); this.sin[i] = -Math.sin(2 * Math.PI * i / m); }
+      this.wc = new Float64Array(m); this.ws = new Float64Array(m); // twiddles e^{-2πik/n}
+      for (let k = 0; k < m; k++) { this.wc[k] = Math.cos(2 * Math.PI * k / n); this.ws[k] = -Math.sin(2 * Math.PI * k / n); }
+      this.re = new Float64Array(m); this.im = new Float64Array(m);
+    }
+    power(input, out) {
+      const m = this.m, re = this.re, im = this.im, rev = this.rev, C = this.cos, S = this.sin;
+      for (let i = 0; i < m; i++) { const r = rev[i]; re[r] = input[2 * i]; im[r] = input[2 * i + 1]; }
+      for (let size = 2; size <= m; size <<= 1) {
+        const half = size >> 1, step = m / size;
+        for (let i = 0; i < m; i += size) {
+          for (let j = 0, k = 0; j < half; j++, k += step) {
+            const a = i + j, b = a + half, c = C[k], sn = S[k];
+            const tr = re[b] * c - im[b] * sn, ti = re[b] * sn + im[b] * c;
+            re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+          }
+        }
+      }
+      // split: X[k] = E[k] + W^k O[k], E = (Z[k] + conj Z[m-k]) / 2, O = (Z[k] - conj Z[m-k]) / 2i
+      out[0] = (re[0] + im[0]) * (re[0] + im[0]); out[m] = (re[0] - im[0]) * (re[0] - im[0]);
+      for (let k = 1; k < m; k++) {
+        const ar = re[k], ai = im[k], br = re[m - k], bi = -im[m - k];
+        const er = (ar + br) / 2, ei = (ai + bi) / 2, or = (ai - bi) / 2, oi = -(ar - br) / 2;
+        const c = this.wc[k], sn = this.ws[k];
+        const xr = er + or * c - oi * sn, xi = ei + or * sn + oi * c;
+        out[k] = xr * xr + xi * xi;
+      }
+      return out;
+    }
+  }
+  const rfftCache = new Map();
+  function getRealFFT(n) { let f = rfftCache.get(n); if (!f) { f = new RealFFT(n); rfftCache.set(n, f); } return f; }
+
   const fftCache = new Map();
   function getFFT(n) { let f = fftCache.get(n); if (!f) { f = new FFT(n); fftCache.set(n, f); } return f; }
 
@@ -104,5 +146,5 @@
   }
 
   AA.dsp = AA.dsp || {};
-  Object.assign(AA.dsp, { FFT, getFFT, WINDOWS, getWindow, MD5 });
+  Object.assign(AA.dsp, { FFT, getFFT, RealFFT, getRealFFT, WINDOWS, getWindow, MD5 });
 })(globalThis.AA = globalThis.AA || {});

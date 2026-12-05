@@ -25,11 +25,18 @@ self.onmessage = async ({ data: { id, type, data } }) => {
       res = { ret, logs };
     } else if (type === 'mount') {
       try { core.FS.mkdir(data.dir); } catch (e) {}
+      // WebKit/Safari on a file:// page cannot read the File inside the worker: then the page sends the bytes instead
+      try { new FileReaderSync().readAsArrayBuffer(data.files[0].slice(0, 1)); }
+      catch (e) { throw new Error('NOTREADABLE'); }
       core.FS.mount(core.FS.filesystems.WORKERFS, { files: data.files }, data.dir); res = true;
-    } else if (type === 'unmount') { core.FS.unmount(data.dir); res = true; }
+    } else if (type === 'unmount') {
+      try { core.FS.unmount(data.dir); }
+      catch (e) { try { for (const f of core.FS.readdir(data.dir)) if (f !== '.' && f !== '..') core.FS.unlink(data.dir + '/' + f); core.FS.rmdir(data.dir); } catch (x) {} }
+      res = true;
+    }
     else if (type === 'read') { res = core.FS.readFile(data.path); }
     else if (type === 'unlink') { core.FS.unlink(data.path); res = true; }
-    else if (type === 'write') { core.FS.writeFile(data.path, data.data); res = true; }
+    else if (type === 'write') { const d = data.path.slice(0, data.path.lastIndexOf('/')); if (d) try { core.FS.mkdir(d); } catch (e) {} core.FS.writeFile(data.path, data.data); res = true; }
     self.postMessage({ id, type, data: res }, res instanceof Uint8Array ? [res.buffer] : []);
   } catch (e) { self.postMessage({ id, type: 'error', data: String(e && e.message || e) }); }
 };

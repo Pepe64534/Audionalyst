@@ -128,6 +128,7 @@
     }
     $('suiteLang').onchange = (e) => { AA.prefs.set('lang', e.target.value); applyLang(); };
     $('suiteHome').onclick = (e) => { e.preventDefault(); go('home'); };
+    $('suiteHomeBtn').onclick = (e) => { e.preventDefault(); go('home'); };
     $('homeTools').onclick = (e) => { const a = e.target.closest('a.tool'); if (a) { e.preventDefault(); go(a.getAttribute('href').slice(1)); } };
 
     // 'auto' follows the viewer's theme attribute and the system setting

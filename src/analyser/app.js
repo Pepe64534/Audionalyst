@@ -82,10 +82,23 @@
     app.player.setDoc(doc && doc.channels && doc.status === 'bereit' ? docView(doc) : null);
     app.display.setDoc(doc && doc.channels && doc.status === 'bereit' ? docView(doc) : null);
     $('empty').style.display = doc ? 'none' : '';
+    renderChMenu();
     updateLcd(); renderList(); renderPane(); updateStatus();
     showBusy(doc && doc.status !== 'bereit' && !doc.error ? doc : null);
   }
-  function docView(d) { return { channels: d.channels, sr: d.sr, length: d.length, pyramid: d.pyramid, chNames: AA.shortNames(d.chNames, d.channels.length) }; }
+    const CH_DESC = { L: 'Front links', R: 'Front rechts', C: 'Center', LFE: 'Subwoofer (LFE)', Ls: 'Surround links', Rs: 'Surround rechts', Lss: 'Seite links', Rss: 'Seite rechts', Cs: 'Surround Mitte', Lc: 'Front links innen', Rc: 'Front rechts innen', Mono: 'Mono' };
+  function renderChMenu() {
+    const d = app.cur, ok = d && d.channels && d.channels.length > 1 && d.status === 'bereit';
+    $('chWrap').hidden = !ok;
+    if (!ok) { $('chMenu').hidden = true; return; }
+    d.hidden = d.hidden || new Set();
+    const names = AA.shortNames(d.chNames, d.channels.length), on = d.channels.length - d.hidden.size;
+    $('chCount').textContent = t('{a} von {b}', { a: on, b: d.channels.length });
+    $('bCh').classList.toggle('on', d.hidden.size > 0);
+    $('chList').innerHTML = names.map((nm, c) => `<label><input type="checkbox" data-c="${c}"${d.hidden.has(c) ? '' : ' checked'}><span class="nm">${U.esc(nm)}</span><span class="ds">${CH_DESC[nm] ? U.esc(t(CH_DESC[nm])) : ''}</span></label>`).join('');
+  }
+  function chChanged() { const D = app.display; D.specCache.clear(); D.invalidate(); renderChMenu(); }
+  function docView(d) { d.hidden = d.hidden || new Set(); return { channels: d.channels, sr: d.sr, length: d.length, pyramid: d.pyramid, chNames: AA.shortNames(d.chNames, d.channels.length), hidden: d.hidden }; }
 
   function closeDoc(id) {
     const i = app.docs.findIndex(d => d.id === id); if (i < 0) return;
@@ -448,7 +461,7 @@
   }
   function onLang() {
     if (!app.display) return;
-    renderEngineState(); renderList(); renderPane(); updateLcd(); updateStatus(); updateCursors();
+    renderEngineState(); renderList(); renderPane(); updateLcd(); updateStatus(); updateCursors(); renderChMenu(); if (app.setFollow) app.setFollow(app.settings.follow);
     app.display.overviewCache = null; app.display.invalidate();
     if (app.cur) showBusy(app.cur.status !== 'bereit' && !app.cur.error ? app.cur : null);
   }
@@ -487,6 +500,14 @@
     app.cycleFollow = () => setFollow({ off: 'page', page: 'center', center: 'off' }[S.follow]);
     app.setFollow = setFollow;
     setFollow(S.follow);
+    // channel menu: show or hide single channels in the display (per file; measurements and playback keep all channels)
+    const chMenu = (open) => { $('chMenu').hidden = !open; $('bCh').setAttribute('aria-expanded', open); };
+    $('bCh').onclick = (e) => { e.stopPropagation(); chMenu($('chMenu').hidden); };
+    $('chMenu').onclick = (e) => e.stopPropagation();
+    $('chMenu').onchange = (e) => { const d = app.cur; if (!d || !d.hidden) return; const c = +e.target.dataset.c; if (e.target.checked) d.hidden.delete(c); else d.hidden.add(c); chChanged(); };
+    $('chAll').onclick = () => { const d = app.cur; if (d && d.hidden) { d.hidden.clear(); chChanged(); } };
+    $('chNone').onclick = () => { const d = app.cur; if (d && d.hidden) { d.channels.forEach((_, c) => d.hidden.add(c)); chChanged(); } };
+    addEventListener('click', (e) => { if (!e.target.closest('.chwrap')) chMenu(false); });
     $('bZin').onclick = () => D.zoomAt(0.5, AA.Display.GUT + D.contentW() / 2);
     $('bZout').onclick = () => D.zoomAt(2, AA.Display.GUT + D.contentW() / 2);
     $('bZfit').onclick = () => D.fit();

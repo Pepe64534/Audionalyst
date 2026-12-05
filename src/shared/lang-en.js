@@ -4,7 +4,7 @@
   'use strict';
   AA.i18nEN = {
     // ---- generator setting groups ----
-    'Länge': 'Length', 'Format': 'Format', 'Testbild': 'Test pattern', 'Bild und Zeit': 'Picture and timing', 'Farbe und Helligkeit': 'Colour and brightness', 'Codec und Datei': 'Codec and file', 'Datei und Codecs': 'File and codecs', 'Bild': 'Picture', 'Blitz und Ton': 'Flash and tone', 'Extras': 'Extras', 'Ausgabe': 'Output', 'Testsignal': 'Test signal',
+    'Länge': 'Length', 'Format': 'Format', 'Testbild': 'Test pattern', 'Bild und Zeit': 'Picture and timing', 'Farbe und Helligkeit': 'Colour and brightness', 'Codec und Datei': 'Codec and file', 'Datei und Codecs': 'File and codecs', 'Bild': 'Picture', 'Blitz und Ton': 'Flash and tone', 'Extras': 'Extras', 'Ausgabe': 'Output', 'Testsignal': 'Test signal', 'Kanäle ein- und ausblenden': 'Show or hide channels', '{a} von {b}': '{a} of {b}', 'Alle': 'All', 'Keine': 'None', 'Alle Kanäle ausgeblendet. Im Menü „Kanäle“ wieder einschalten.': 'All channels hidden. Switch them on again in the “Channels” menu.', 'Front links': 'Front left', 'Front rechts': 'Front right', 'Subwoofer (LFE)': 'Subwoofer (LFE)', 'Surround links': 'Surround left', 'Surround rechts': 'Surround right', 'Seite links': 'Side left', 'Seite rechts': 'Side right', 'Surround Mitte': 'Surround centre', 'Front links innen': 'Front left centre', 'Front rechts innen': 'Front right centre',
     // ---- suite ----
     'Werkzeuge zum Messen und Testen von Audio und Video. Alles läuft lokal auf deinem Rechner, ohne Internet.': 'Tools for measuring and testing audio and video. Everything runs locally on your computer, no internet needed.',
     'Startseite': 'Home', 'Theme': 'Theme', 'Sprache': 'Language', 'kommt später': 'coming later',

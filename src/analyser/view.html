@@ -44,6 +44,13 @@
         <div class="seg" id="segMode" role="group" data-t-aria="Ansicht">
           <button data-v="wave" data-t>Wellenform</button><button data-v="both" class="on" data-t>Beides</button><button data-v="spec" data-t>Spektrogramm</button>
         </div>
+        <span class="chwrap" id="chWrap" hidden>
+          <button class="b solid" id="bCh" aria-haspopup="true" aria-expanded="false" data-t-title="Kanäle ein- und ausblenden"><svg class="i"><use href="#i-chans"/></svg><span data-t>Kanäle</span> <span class="chcount" id="chCount"></span><span class="caret">▾</span></button>
+          <div class="chmenu" id="chMenu" hidden>
+            <div class="hd"><button class="b solid" id="chAll" data-t>Alle</button><button class="b solid" id="chNone" data-t>Keine</button></div>
+            <div id="chList"></div>
+          </div>
+        </span>
         <label><span data-t>Amplitude</span> <select id="ampScale"><option value="lin" data-t>linear</option><option value="db">dB</option></select></label>
         <span class="specCtl" id="specCtl">
         <label>FFT <select id="specSize"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option><option>16384</option></select></label>

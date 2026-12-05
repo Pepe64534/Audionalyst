@@ -51,7 +51,13 @@
     async restart() { try { this.worker.terminate(); } catch (e) { } this.loaded = null; return this.load(); }
     async mount(file) {
       const dir = '/in' + (++this.mountN);
-      await this.call('mount', { dir, files: [file] });
+      try { await this.call('mount', { dir, files: [file] }); }
+      catch (e) {
+        if (!/NOTREADABLE/.test(e.message)) throw e;
+        // the worker may not read the file itself (WebKit/Safari, offline file): copy the bytes into ffmpeg's memory
+        const buf = new Uint8Array(await file.arrayBuffer());
+        await this.call('write', { path: dir + '/' + file.name, data: buf }, [buf.buffer]);
+      }
       return { dir, path: dir + '/' + file.name };
     }
     unmount(dir) { return this.call('unmount', { dir }).catch(() => { }); }

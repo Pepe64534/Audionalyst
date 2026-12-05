@@ -5,6 +5,35 @@
   const GUT = 56; // left gutter for scales
   const CH_NAMES = { 1: ['M'], 2: ['L', 'R'] };
 
+  /* Workers for the spectrogram (one per spare CPU core, at most 4). null if workers cannot be started. */
+  let specPoolObj;
+  function specPool() {
+    if (specPoolObj !== undefined) return specPoolObj;
+    try {
+      const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+      const ws = [], pend = new Map(); let id = 0, ready = null;
+      const start = () => ready || (ready = AA.asset('spec-worker.js').then((url) => {
+        for (let k = 0; k < n; k++) {
+          const w = new Worker(url);
+          w.onmessage = ({ data }) => { const p = pend.get(data.id); if (!p) return; pend.delete(data.id); data.err ? p.reject(new Error(data.err)) : p.resolve(data.px); };
+          w.onerror = (e) => { for (const p of pend.values()) p.reject(new Error(e.message || 'Worker')); pend.clear(); };
+          ws.push({ w, busy: 0 });
+        }
+      }));
+      specPoolObj = {
+        size: n,
+        async run(job, transfer) {
+          await start();
+          const s = ws.reduce((a, b) => (b.busy < a.busy ? b : a));
+          s.busy++;
+          try { return await new Promise((resolve, reject) => { const k = ++id; job.id = k; pend.set(k, { resolve, reject }); s.w.postMessage(job, transfer); }); }
+          finally { s.busy--; }
+        },
+      };
+    } catch (e) { specPoolObj = null; }
+    return specPoolObj;
+  }
+
   class Display {
     constructor(app) {
       this.app = app;
@@ -73,13 +102,17 @@
 
     /* ---------- layout ---------- */
     lanes(h) {
-      const n = this.doc ? this.doc.channels.length : 2, out = [];
+      // channels switched off in the channel menu (doc.hidden, a Set) get no lanes; the others share the height
+      const all = this.doc ? this.doc.channels.length : 2, hid = this.doc && this.doc.hidden;
+      const vis = Array.from({ length: all }, (_, c) => c).filter(c => !(hid && hid.has(c)));
+      const n = vis.length, out = [];
+      if (!n) return out;
       const mode = this.mode;
       const waveH = mode === 'wave' ? h / n : mode === 'spec' ? 0 : (h * 0.42) / n;
       const specH = mode === 'spec' ? h / n : mode === 'wave' ? 0 : (h * 0.58) / n;
       let y = 0;
-      if (waveH) for (let c = 0; c < n; c++) { out.push({ type: 'wave', ch: c, y: Math.round(y), h: Math.round(y + waveH) - Math.round(y) }); y += waveH; }
-      if (specH) for (let c = 0; c < n; c++) { out.push({ type: 'spec', ch: c, y: Math.round(y), h: Math.round(y + specH) - Math.round(y) }); y += specH; }
+      if (waveH) for (const c of vis) { out.push({ type: 'wave', ch: c, y: Math.round(y), h: Math.round(y + waveH) - Math.round(y) }); y += waveH; }
+      if (specH) for (const c of vis) { out.push({ type: 'spec', ch: c, y: Math.round(y), h: Math.round(y + specH) - Math.round(y) }); y += specH; }
       return out;
     }
 
@@ -105,6 +138,10 @@
       const lanes = this.lanes(h);
       this._lanes = lanes;
       ctx.font = '11px ' + U.cssVar('--mono');
+      if (!lanes.length) {
+        ctx.fillStyle = css.ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '14px ' + U.cssVar('--font');
+        ctx.fillText(AA.t('Alle Kanäle ausgeblendet. Im Menü „Kanäle“ wieder einschalten.'), w / 2, h / 2);
+      }
       for (const ln of lanes) {
         if (ln.type === 'wave') this.drawWave(ctx, ln, w, css); else this.drawSpecLane(ctx, ln, w, css);
         // separator
@@ -243,11 +280,15 @@
       ctx.fillStyle = css.ink2; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       const nyq = this.doc.sr / 2;
       let ticks = [];
-      if (this.spec.scale === 'log') ticks = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].filter(f => f < nyq);
+      // log scale: most important first (decades), the rest only where there is room
+      if (this.spec.scale === 'log') ticks = [1000, 100, 10000, 20, 200, 2000, 20000, 50, 500, 5000, 50000, 100000].filter(f => f < nyq);
       else { const st = U.niceStep(nyq, Math.max(2, Math.floor(ln.h / 28))); for (let f = st; f < nyq * 0.999; f += st) ticks.push(f); }
+      const GAP = 13, used = []; // labels at least one text line apart, so they never overlap
       for (const f of ticks) {
         const y = this.freqToY(f, ln);
-        if (y < ln.y + 8 || y > ln.y + ln.h - 6) continue;
+        if (y < ln.y + 7 || y > ln.y + ln.h - 6) continue;
+        if (used.some(u => Math.abs(u - y) < GAP)) continue;
+        used.push(y);
         ctx.fillText(U.hzShort(f), GUT - 6, y);
         ctx.fillRect(GUT - 4, Math.round(y), 3, 1);
       }
@@ -286,58 +327,82 @@
       const d = this.doc, cw = Math.round(this.contentW());
       const start = this.start, spp = this.spp;
       const ahead = this.specAhead(), iw = ahead ? cw * 3 : cw; // image width: three pages ahead while following
+      const N = this.spec.size, range = this.spec.range, lut = U.colormap(this.spec.map);
+      const per = spp > N ? Math.min(4, Math.ceil(spp / N)) : 1;
+      const pool = specPool(), K = pool ? pool.size : 1;
       this.specBusy = true;
       try {
-      const N = this.spec.size, win = AA.dsp.getWindow(this.spec.window, N), fft = AA.dsp.getFFT(N);
-      const norm = 4 / (win.sum * win.sum), range = this.spec.range, lut = U.colormap(this.spec.map);
-      const buf = new Float64Array(N), pw = new Float64Array(N / 2 + 1), acc = new Float64Array(N / 2 + 1);
-      for (const ln of lanes) {
-        const key = this.specKey(ln, cw);
-        const cached = this.specCache.get(ln.ch);
-        if (cached && cached.key === key && cached.start === start && cached.spp === spp && cached.canvas.width >= iw) continue;
-        const H = ln.h, cv = document.createElement('canvas'); cv.width = iw; cv.height = H;
-        const cx = cv.getContext('2d'), img = cx.createImageData(iw, H), px = new Uint32Array(img.data.buffer);
-        // row -> bin range table
-        const rows = new Int32Array(H * 2);
-        for (let y = 0; y < H; y++) {
-          const fa = this.yToFreq(ln.y + y + 1, ln), fb = this.yToFreq(ln.y + y, ln);
-          let k0 = Math.round(fa / d.sr * N), k1 = Math.round(fb / d.sr * N);
-          k0 = Math.max(0, Math.min(N / 2, k0)); k1 = Math.max(k0, Math.min(N / 2, k1));
-          rows[2 * y] = k0; rows[2 * y + 1] = k1;
-        }
-        const x = d.channels[ln.ch];
-        const per = spp > N ? Math.min(4, Math.ceil(spp / N)) : 1;
-        let t0 = performance.now();
-        for (let col = 0; col < iw; col++) {
-          const colStart = start + col * spp;
-          acc.fill(0);
-          for (let f = 0; f < per; f++) {
-            const center = Math.round(colStart + (f + 0.5) * spp / per);
-            const o = center - N / 2;
-            if (center < 0 || center >= d.length) { continue; }
-            for (let i = 0; i < N; i++) { const idx = o + i; buf[i] = idx >= 0 && idx < d.length ? x[idx] * win.data[i] : 0; }
-            fft.power(buf, pw);
-            for (let k = 0; k <= N / 2; k++) if (pw[k] > acc[k]) acc[k] = pw[k];
-          }
+        const work = [];
+        for (const ln of lanes) {
+          const key = this.specKey(ln, cw);
+          const cached = this.specCache.get(ln.ch);
+          if (cached && !cached.partial && cached.key === key && cached.start === start && cached.spp === spp && cached.canvas.width >= iw) continue;
+          const H = ln.h, cv = document.createElement('canvas'); cv.width = iw; cv.height = H;
+          const cx = cv.getContext('2d');
+          // row -> bin range table
+          const rows = new Int32Array(H * 2);
           for (let y = 0; y < H; y++) {
-            const k0 = rows[2 * y], k1 = rows[2 * y + 1];
-            let m = acc[k0]; for (let k = k0 + 1; k <= k1; k++) if (acc[k] > m) m = acc[k];
-            const dbv = m > 0 ? 10 * Math.log10(m * norm) : -400;
-            let ci = Math.round((dbv + range) / range * 255);
-            ci = ci < 0 ? 0 : ci > 255 ? 255 : ci;
-            px[y * iw + col] = lut[ci];
+            const fa = this.yToFreq(ln.y + y + 1, ln), fb = this.yToFreq(ln.y + y, ln);
+            let k0 = Math.round(fa / d.sr * N), k1 = Math.round(fb / d.sr * N);
+            k0 = Math.max(0, Math.min(N / 2, k0)); k1 = Math.max(k0, Math.min(N / 2, k1));
+            rows[2 * y] = k0; rows[2 * y + 1] = k1;
           }
-          if (performance.now() - t0 > 30) {
-            await new Promise(r => setTimeout(r, 0));
+          // scrolled by whole pixels with the same zoom: keep the columns already computed, compute only the new ones
+          let need = [[0, iw]];
+          if (cached && !cached.partial && cached.key === key && cached.spp === spp) {
+            const sh = (start - cached.start) / spp, r = Math.round(sh);
+            if (Math.abs(sh - r) < 1e-6) {
+              const a = Math.max(0, -r), b = Math.min(iw, cached.canvas.width - r);
+              if (b - a > 0) {
+                cx.drawImage(cached.canvas, a + r, 0, b - a, H, a, 0, b - a, H);
+                need = [[0, a], [b, iw]].filter(([u, v]) => v > u);
+              }
+            }
+          }
+          const entry = { key, start, spp, canvas: cv, partial: true, left: 0 };
+          this.specCache.set(ln.ch, entry);
+          const chunk = Math.max(48, Math.ceil(iw / (K * 2)));
+          for (const [u, v] of need) for (let c0 = u; c0 < v; c0 += chunk) {
+            const c1 = Math.min(v, c0 + chunk);
+            work.push({ ln, entry, cx, H, rows, c0, c1 }); entry.left++;
+          }
+          if (!entry.left) entry.partial = false;
+        }
+        const x = (ln) => d.channels[ln.ch];
+        const job = (t) => {
+          // samples this chunk needs (plus half an FFT on each side)
+          const s0 = Math.max(0, Math.floor(start + t.c0 * spp) - N), s1 = Math.min(d.length, Math.ceil(start + t.c1 * spp) + N);
+          return { x: x(t.ln).slice(s0, Math.max(s0, s1)), off: s0, len: d.length, start, spp, c0: t.c0, c1: t.c1, N, win: this.spec.window, per, rows: t.rows, H: t.H, range, lut };
+        };
+        const done = (t, px) => {
+          if (gen !== this.specGen) return;
+          const w = t.c1 - t.c0;
+          t.cx.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, t.H), t.c0, 0);
+          if (--t.entry.left === 0) t.entry.partial = false;
+          this.dirty.main = true; this.invalidate('main');
+        };
+        if (pool) {
+          let i = 0;
+          const next = async () => {
+            while (i < work.length && gen === this.specGen) {
+              const t = work[i++], j = job(t);
+              const px = await pool.run(j, [j.x.buffer]);
+              done(t, px);
+            }
+          };
+          await Promise.all(Array.from({ length: K }, next));
+        } else {
+          // no workers: compute on the page, in small pieces so the page stays responsive
+          for (const t of work) {
             if (gen !== this.specGen) return;
-            t0 = performance.now();
+            done(t, AA.specKernel(job(t)));
+            await new Promise(r => setTimeout(r, 0));
           }
         }
-        cx.putImageData(img, 0, 0);
-        this.specCache.set(ln.ch, { key, start, spp, canvas: cv });
-        this.dirty.main = true; this.invalidate('main');
-        if (gen !== this.specGen) return;
-      }
+      } catch (e) {
+        console.warn('Spektrogramm:', e);
+        // workers failed (e.g. could not be started): compute on the page from now on
+        if (pool && gen === this.specGen) { specPoolObj = null; this.specBusy = false; this.specCache.clear(); this.scheduleSpec(); }
       } finally { if (gen === this.specGen) this.specBusy = false; }
     }
 

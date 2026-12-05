@@ -7,7 +7,7 @@ const src = (p) => fs.readFileSync(path.join('src', p), 'utf8');
 // Order matters: shared first (language, themes, prefs, helpers), then parsers/engine, then the shell, then the tools.
 const MAIN = [
   'shared/lang-en.js', 'shared/i18n.js', 'shared/themes.js', 'shared/prefs.js', 'shared/assets.js', 'shared/ui.js', 'shared/logo.js',
-  'core/bytes.js', 'core/fft.js', 'core/pcm.js',
+  'core/bytes.js', 'core/fft.js', 'core/pcm.js', 'analysis/spec.js',
   'parsers/id3.js', 'parsers/riff.js', 'parsers/mpeg.js', 'parsers/xiph.js', 'parsers/mp4.js', 'parsers/index.js',
   'analysis/measure.js', 'engine/ffmpeg.js',
   'suite/previews.js', 'suite/suite.js',
@@ -19,6 +19,7 @@ const VIEWS = { analyser: 'analyser/view.html', avsync: 'avsync/view.html', audi
 // small files next to index.html (embedded in the offline file): DejaVu Sans Mono subset for the info card (drawtext)
 const FILES = { 'dejavu-sans-mono.ttf': 'assets/dejavu-sans-mono-subset.ttf' };
 const WORKER = ['core/bytes.js', 'core/fft.js', 'analysis/measure.js', 'workers/analysis.js'];
+const SPEC_WORKER = ['core/fft.js', 'analysis/spec.js', 'workers/spec.js'];
 
 const out = process.argv[2] || 'dist';
 fs.mkdirSync(out, { recursive: true });
@@ -40,10 +41,12 @@ let html = src('suite/index.html')
   .replace('/*@@JS@@*/', () => js);
 const worker = WORKER.map(f => src(f)).join('\n');
 const ffworker = src('workers/ffworker.js');
+const specWorker = SPEC_WORKER.map(f => src(f)).join('\n');
 
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'analysis-worker.js'), worker);
 fs.writeFileSync(path.join(out, 'ffworker.js'), ffworker);
+fs.writeFileSync(path.join(out, 'spec-worker.js'), specWorker);
 for (const [n, f] of Object.entries(FILES)) fs.copyFileSync(f, path.join(out, n));
 const core = process.env.FFCORE || 'node_modules/@ffmpeg/core/dist/umd';
 if (!fs.existsSync(path.join(core, 'ffmpeg-core.wasm'))) { console.error('ffmpeg-core fehlt: bitte zuerst "npm install" ausführen'); process.exit(1); }
@@ -57,7 +60,7 @@ console.log('built', out, (html.length / 1024).toFixed(0) + ' KB index.html');
 if (process.env.NO_OFFLINE !== '1') {
   const text = (name, s) => { if (/<\/script/i.test(s)) throw new Error(name + ' contains </script'); return `<script type="text/plain" id="asset:${name}">${s}</script>\n`; };
   const bin = (name, buf) => `<script type="text/plain" id="asset:${name}" data-enc="b64" data-gz="1">${zlib.gzipSync(buf, { level: 9 }).toString('base64')}</script>\n`;
-  const assets = text('analysis-worker.js', worker) + text('ffworker.js', ffworker)
+  const assets = text('analysis-worker.js', worker) + text('ffworker.js', ffworker) + text('spec-worker.js', specWorker)
     + Object.entries(FILES).map(([n, f]) => bin(n, fs.readFileSync(f))).join('')
     + bin('ffmpeg-core.js', fs.readFileSync(path.join(core, 'ffmpeg-core.js')))
     + bin('ffmpeg-core.wasm', fs.readFileSync(path.join(core, 'ffmpeg-core.wasm')));
