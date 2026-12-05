@@ -4,6 +4,7 @@
   const U = AA.ui;
   const GUT = 56; // left gutter for scales
   const CH_NAMES = { 1: ['M'], 2: ['L', 'R'] };
+  const TILE_W = 256, TILE_BUDGET = 96 * 1048576; // spectrogram tiles: columns per tile, memory for kept tiles (bytes)
 
   /* Workers for the spectrogram (one per spare CPU core, at most 4). null if workers cannot be started. */
   let specPoolObj;
@@ -46,6 +47,7 @@
       // measuring cursors like on a scope: time A/B, level Y1/Y2 (linear amplitude), frequency F1/F2 (Hz)
       this.curs = { on: false, t: true, y: true, f: true, a: 0, b: 0, y1: 0.5, y2: -0.5, f1: 1000, f2: 10000 };
       this.specCache = new Map(); this.specGen = 0; this.specTimer = 0;
+      this.tiles = new Map(); this.tileBytes = 0; this.tileBusy = new Set(); this.tileQ = []; this.tileFrame = 0;
       this.overviewCache = null;
       this.raf = 0; this.dirty = { main: true, ov: true };
       this._bind();
@@ -57,6 +59,7 @@
     setDoc(doc) {
       this.doc = doc; this.sel = null; this.cursor = 0; this.playhead = null; this.hover = null;
       this.specCache.clear(); this.overviewCache = null;
+      this.tiles.clear(); this.tileBytes = 0; this.tileQ = [];
       if (doc) { this.fit(); this.resetCursors(); }
       this.invalidate();
     }
@@ -136,7 +139,7 @@
       if (!this.doc) return;
       this.clampView();
       const lanes = this.lanes(h);
-      this._lanes = lanes;
+      this._lanes = lanes; this.tileFrame++;
       ctx.font = '11px ' + U.cssVar('--mono');
       if (!lanes.length) {
         ctx.fillStyle = css.ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '14px ' + U.cssVar('--font');
@@ -267,7 +270,8 @@
       const cw = w - GUT;
       ctx.fillStyle = '#000'; ctx.fillRect(GUT, ln.y, cw, ln.h);
       const c = this.specCache.get(ln.ch);
-      if (c && c.key === this.specKey(ln, cw)) {
+      if (!this.storeFor(ln)) { ctx.save(); ctx.beginPath(); ctx.rect(GUT, ln.y, cw, ln.h); ctx.clip(); this.drawTiles(ctx, ln, cw); ctx.restore(); }
+      else if (c && c.key === this.specKey(ln, cw)) {
         // draw cached image transformed to the current view
         const sx = c.spp / this.spp, dx = GUT + (c.start - this.start) / this.spp;
         ctx.save(); ctx.beginPath(); ctx.rect(GUT, ln.y, cw, ln.h); ctx.clip();
@@ -297,30 +301,158 @@
 
     // continuous follow during playback: render ahead of the view so the scrolling image stays filled
     specAhead() { const a = this.app; return !!(a && a.player && a.player.playing && a.settings && a.settings.follow === 'center'); }
-    specCovered() {
+    /** Whole-file spectrogram for this lane if it is ready and fine enough for the current zoom, else null. */
+    storeFor(ln) {
+      const d = this.doc, st = d && d.store && d.store.get(this.spec.size + '|' + this.spec.window);
+      return st && st.ch[ln.ch] && st.ch[ln.ch].done && this.spp >= st.hop ? st : null;
+    }
+    /** row -> bin range table of a lane */
+    laneRows(ln) {
+      const d = this.doc, N = this.spec.size, H = ln.h, rows = new Int32Array(H * 2);
+      for (let y = 0; y < H; y++) {
+        const fa = this.yToFreq(ln.y + y + 1, ln), fb = this.yToFreq(ln.y + y, ln);
+        let k0 = Math.round(fa / d.sr * N), k1 = Math.round(fb / d.sr * N);
+        k0 = Math.max(0, Math.min(N / 2, k0)); k1 = Math.max(k0, Math.min(N / 2, k1));
+        rows[2 * y] = k0; rows[2 * y + 1] = k1;
+      }
+      return rows;
+    }
+    specCovered(lanes) {
       const cw = Math.round(this.contentW());
-      for (const ln of (this._lanes || [])) {
-        if (ln.type !== 'spec') continue;
+      for (const ln of lanes) {
         const c = this.specCache.get(ln.ch);
         if (!c || c.stale || c.key !== this.specKey(ln, cw) || c.spp !== this.spp) return false;
         // visible range plus half a page of reserve must lie inside the cached image
-        if (this.start < c.start || this.start + 1.5 * cw * this.spp > c.start + c.canvas.width * c.spp) return false;
+        if (this.start < c.start || this.start + (this.specAhead() ? 1.5 : 1) * cw * this.spp > c.start + c.canvas.width * c.spp + 1e-6) return false;
       }
       return true;
     }
     scheduleSpec() {
       if (!this.doc || this.mode === 'wave') { clearTimeout(this.specTimer); return; }
-      if (this.specAhead()) {
-        // no debounce while following: the view moves every frame, so a reset timer would never fire
-        if (this.specBusy || this.specTimer || this.specCovered()) return;
-        this.specTimer = setTimeout(() => { this.specTimer = 0; this.computeSpec(); }, 0);
-        return;
+      const lanes = (this._lanes || []).filter(l => l.type === 'spec');
+      const fromStore = lanes.filter(l => this.storeFor(l)), tiled = lanes.filter(l => !this.storeFor(l));
+      if (tiled.length) this.planTiles(tiled);
+      if (!fromStore.length) return;
+      // drawing from the whole-file spectrogram takes a few milliseconds: redo it on the next tick when the picture
+      // no longer covers the view (the old picture stays on screen until then, so nothing flickers)
+      if (this.specTimer || this.specCovered(fromStore)) return;
+      this.specTimer = setTimeout(() => { this.specTimer = 0; this.computeSpec(); }, 0);
+    }
+
+    /* ---------- spectrogram tiles ----------
+       Zoomed in further than the whole-file spectrogram (or before it is ready), the picture is computed live in
+       tiles of TILE_W columns on a fixed grid: tile i of level L covers samples [i*TILE_W*L, (i+1)*TILE_W*L).
+       L is the power of two at or just below the current samples per pixel (at least N/32: finer steps add nothing,
+       the FFT window is N samples long), so tiles are drawn at most 2x narrower (smoothed, no column is skipped)
+       and zooming within a level and every scroll reuse the tiles already
+       computed. Tiles are kept (up to a memory budget) and computed in the order they are needed: the visible ones
+       from the middle outwards, then a page to the left and right (while following playback: two pages ahead).
+       Work already started is never thrown away when the view moves. */
+    tileLevel() { return Math.pow(2, Math.floor(Math.log2(Math.max(this.spp, this.spec.size / 32, 1)))); }
+    tileKey(ln, L, i) { const s = this.spec; return [ln.ch, ln.h, s.size, s.window, s.scale, s.range, s.map, L, i].join('|'); }
+    planTiles(lanes) {
+      const d = this.doc, L = this.tileLevel(), span = TILE_W * L, cw = this.contentW();
+      const pool = specPool();
+      this.ensureStore(pool);
+      const last = Math.floor((d.length - 1) / span);
+      const a = Math.floor(this.start / span), b = Math.floor((this.start + cw * this.spp) / span), mid = (a + b) / 2;
+      const vis = []; for (let i = a; i <= b; i++) vis.push(i);
+      vis.sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid));
+      const page = b - a + 1, extra = [];
+      if (this.specAhead()) for (let k = 1; k <= 2 * page; k++) extra.push(b + k);
+      else for (let k = 1; k <= page; k++) extra.push(b + k, a - k);
+      const order = vis.concat(extra).filter(i => i >= 0 && i <= last);
+      const q = [];
+      for (const i of order) for (const ln of lanes) {
+        const key = this.tileKey(ln, L, i), t = this.tiles.get(key);
+        if ((t && t.fine) || this.tileBusy.has(key)) continue;
+        q.push({ key, ln, L, i });
       }
-      clearTimeout(this.specTimer);
-      // short wait when the whole-file spectrogram is ready (drawing from it is quick), longer while zooming with live FFTs
-      const d = this.doc, st = d && d.store && d.store.get(this.spec.size + '|' + this.spec.window);
-      const quick = st && st.ch.every(c => c.done) && this.spp >= st.hop;
-      this.specTimer = setTimeout(() => { this.specTimer = 0; this.computeSpec(); }, quick ? 12 : 90);
+      this.tileQ = q;
+      this.pumpTiles();
+    }
+    pumpTiles() {
+      const pool = specPool(), max = pool ? pool.size * 2 : 1;
+      while (this.tileBusy.size < max && this.tileQ.length) {
+        const t = this.tileQ.shift();
+        if (this.tileBusy.has(t.key)) continue;
+        this.computeTile(t, pool);
+      }
+    }
+    async computeTile(t, pool) {
+      const d = this.doc, N = this.spec.size, H = t.ln.h, span = TILE_W * t.L, s = t.i * span;
+      const s0 = Math.max(0, s - N), s1 = Math.min(d.length, s + span + N);
+      const job = { x: d.channels[t.ln.ch].slice(s0, Math.max(s0, s1)), off: s0, len: d.length, start: s, spp: t.L, c0: 0, c1: TILE_W,
+        N, win: this.spec.window, per: t.L > N ? Math.min(4, Math.ceil(t.L / N)) : 1, rows: this.laneRows(t.ln), H, range: this.spec.range, lut: U.colormap(this.spec.map) };
+      this.tileBusy.add(t.key);
+      let px;
+      try {
+        if (pool) px = await pool.run(job, [job.x.buffer]);
+        else { await new Promise(r => setTimeout(r, 0)); px = AA.specKernel(job); }
+      } catch (e) {
+        console.warn('Spektrogramm:', e);
+        if (pool) specPoolObj = null; // workers failed: compute on the page from now on
+      } finally { this.tileBusy.delete(t.key); }
+      if (this.doc !== d) { this.invalidate('main'); return; }
+      if (!px) this.invalidate('main'); // asked again at the next drawing
+      else {
+        let tile = this.tiles.get(t.key);
+        if (!tile) { tile = this.newTile(t.key, H); }
+        tile.cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), TILE_W, H), 0, 0);
+        tile.fine = true;
+        this.dirty.main = true; this.invalidate('main');
+      }
+      this.pumpTiles();
+    }
+    newTile(key, H) {
+      const cv = document.createElement('canvas'); cv.width = TILE_W; cv.height = H;
+      const tile = { cv, fine: false, used: this.tileFrame, bytes: TILE_W * H * 4 };
+      this.tiles.set(key, tile); this.tileBytes += tile.bytes;
+      if (this.tileBytes > TILE_BUDGET) {
+        // forget the tiles not drawn for the longest time (never the ones on screen now)
+        const old = [...this.tiles.entries()].filter(([, v]) => v.used < this.tileFrame).sort((p, q) => p[1].used - q[1].used);
+        for (const [k, v] of old) { if (this.tileBytes <= TILE_BUDGET * 0.8) break; this.tiles.delete(k); this.tileBytes -= v.bytes; }
+      }
+      return tile;
+    }
+    /** Draw a lane from tiles. A tile not computed yet is drawn from the whole-file spectrogram (coarser in time)
+        or from tiles of a neighbouring zoom level, so the old picture stays until the new one is there. */
+    drawTiles(ctx, ln, cw) {
+      const d = this.doc, L = this.tileLevel(), span = TILE_W * L, frame = this.tileFrame;
+      const x = (s) => Math.round(GUT + (s - this.start) / this.spp);
+      const a = Math.max(0, Math.floor(this.start / span)), b = Math.min(Math.floor((d.length - 1) / span), Math.floor((this.start + cw * this.spp) / span));
+      const st = d.store && d.store.get(this.spec.size + '|' + this.spec.window), sc = st && st.ch[ln.ch];
+      let rows = null;
+      ctx.imageSmoothingEnabled = true;
+      for (let i = a; i <= b; i++) {
+        const key = this.tileKey(ln, L, i);
+        let t = this.tiles.get(key);
+        if (!t || !t.fine) {
+          // stand-in from another zoom level (finer first, then coarser), drawn underneath
+          let drawn = false;
+          for (const L2 of [L / 2, L * 2, L / 4, L * 4]) {
+            if (L2 < 1) continue;
+            const sp2 = TILE_W * L2, j0 = Math.floor(i * span / sp2), j1 = Math.floor(((i + 1) * span - 1) / sp2);
+            let all = true;
+            for (let j = j0; j <= j1; j++) { const u = this.tiles.get(this.tileKey(ln, L2, j)); if (!u || !u.fine) { all = false; break; } }
+            if (!all) continue;
+            ctx.save(); ctx.beginPath(); ctx.rect(x(i * span), ln.y, x((i + 1) * span) - x(i * span), ln.h); ctx.clip();
+            for (let j = j0; j <= j1; j++) { const u = this.tiles.get(this.tileKey(ln, L2, j)); u.used = frame; ctx.drawImage(u.cv, x(j * sp2), ln.y, x((j + 1) * sp2) - x(j * sp2), ln.h); }
+            ctx.restore(); drawn = true; break;
+          }
+          if (drawn) continue;
+          if (!t && sc && sc.done) {
+            // coarse stand-in from the whole-file spectrogram (cheap, no FFT)
+            t = this.newTile(key, ln.h);
+            rows = rows || this.laneRows(ln);
+            const px = this.renderFromStore(st, sc.data, rows, ln.h, TILE_W, i * span, L, this.spec.range, U.colormap(this.spec.map));
+            t.cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), TILE_W, ln.h), 0, 0);
+          }
+          if (!t) continue;
+        }
+        t.used = frame;
+        ctx.drawImage(t.cv, x(i * span), ln.y, x((i + 1) * span) - x(i * span), ln.h);
+      }
     }
 
     /** Whole-file spectrogram of the current file for the current FFT size and window (computed in the background,
@@ -390,99 +522,28 @@
       return px;
     }
 
+    /** Lanes drawn from the whole-file spectrogram: one picture per lane (three pages wide while following). */
     async computeSpec() {
       const gen = ++this.specGen;
-      const lanes = (this._lanes || []).filter(l => l.type === 'spec');
+      const lanes = (this._lanes || []).filter(l => l.type === 'spec' && this.storeFor(l));
       if (!lanes.length) return;
-      const d = this.doc, cw = Math.round(this.contentW());
-      const start = this.start, spp = this.spp;
-      const ahead = this.specAhead(), iw = ahead ? cw * 3 : cw; // image width: three pages ahead while following
-      const N = this.spec.size, range = this.spec.range, lut = U.colormap(this.spec.map);
-      const per = spp > N ? Math.min(4, Math.ceil(spp / N)) : 1;
-      const pool = specPool(), K = pool ? pool.size : 1;
-      const store = this.ensureStore(pool);
+      const cw = Math.round(this.contentW()), start = this.start, spp = this.spp;
+      const iw = this.specAhead() ? cw * 3 : cw;
+      const range = this.spec.range, lut = U.colormap(this.spec.map);
       this.specBusy = true;
       try {
-        const work = [];
         for (const ln of lanes) {
-          const key = this.specKey(ln, cw);
-          const cached = this.specCache.get(ln.ch);
-          if (cached && !cached.partial && !cached.stale && cached.key === key && cached.start === start && cached.spp === spp && cached.canvas.width >= iw) continue;
-          const H = ln.h, cv = document.createElement('canvas'); cv.width = iw; cv.height = H;
-          const cx = cv.getContext('2d');
-          // row -> bin range table
-          const rows = new Int32Array(H * 2);
-          for (let y = 0; y < H; y++) {
-            const fa = this.yToFreq(ln.y + y + 1, ln), fb = this.yToFreq(ln.y + y, ln);
-            let k0 = Math.round(fa / d.sr * N), k1 = Math.round(fb / d.sr * N);
-            k0 = Math.max(0, Math.min(N / 2, k0)); k1 = Math.max(k0, Math.min(N / 2, k1));
-            rows[2 * y] = k0; rows[2 * y + 1] = k1;
-          }
-          // whole file already computed (store) and not zoomed in further than its resolution: draw from it, no FFT needed
-          const sc = store && store.ch[ln.ch];
-          if (sc && sc.done && spp >= store.hop) {
-            const px = this.renderFromStore(store, sc.data, rows, H, iw, start, spp, range, lut);
-            cx.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), iw, H), 0, 0);
-            this.specCache.set(ln.ch, { key, start, spp, canvas: cv, partial: false, left: 0, fromStore: true });
-            this.dirty.main = true; this.invalidate('main');
-            continue;
-          }
-          // scrolled by whole pixels with the same zoom: keep the columns already computed, compute only the new ones
-          let need = [[0, iw]];
-          if (cached && !cached.partial && !cached.stale && !cached.fromStore && cached.key === key && cached.spp === spp) {
-            const sh = (start - cached.start) / spp, r = Math.round(sh);
-            if (Math.abs(sh - r) < 1e-6) {
-              const a = Math.max(0, -r), b = Math.min(iw, cached.canvas.width - r);
-              if (b - a > 0) {
-                cx.drawImage(cached.canvas, a + r, 0, b - a, H, a, 0, b - a, H);
-                need = [[0, a], [b, iw]].filter(([u, v]) => v > u);
-              }
-            }
-          }
-          const entry = { key, start, spp, canvas: cv, partial: true, left: 0 };
-          this.specCache.set(ln.ch, entry);
-          const chunk = Math.max(48, Math.ceil(iw / (K * 2)));
-          for (const [u, v] of need) for (let c0 = u; c0 < v; c0 += chunk) {
-            const c1 = Math.min(v, c0 + chunk);
-            work.push({ ln, entry, cx, H, rows, c0, c1 }); entry.left++;
-          }
-          if (!entry.left) entry.partial = false;
-        }
-        const x = (ln) => d.channels[ln.ch];
-        const job = (t) => {
-          // samples this chunk needs (plus half an FFT on each side)
-          const s0 = Math.max(0, Math.floor(start + t.c0 * spp) - N), s1 = Math.min(d.length, Math.ceil(start + t.c1 * spp) + N);
-          return { x: x(t.ln).slice(s0, Math.max(s0, s1)), off: s0, len: d.length, start, spp, c0: t.c0, c1: t.c1, N, win: this.spec.window, per, rows: t.rows, H: t.H, range, lut };
-        };
-        const done = (t, px) => {
           if (gen !== this.specGen) return;
-          const w = t.c1 - t.c0;
-          t.cx.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, t.H), t.c0, 0);
-          if (--t.entry.left === 0) t.entry.partial = false;
+          const st = this.storeFor(ln); if (!st) continue;
+          const key = this.specKey(ln, cw), cached = this.specCache.get(ln.ch);
+          if (cached && !cached.stale && cached.key === key && cached.start === start && cached.spp === spp && cached.canvas.width >= iw) continue;
+          const H = ln.h, cv = document.createElement('canvas'); cv.width = iw; cv.height = H;
+          const px = this.renderFromStore(st, st.ch[ln.ch].data, this.laneRows(ln), H, iw, start, spp, range, lut);
+          cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), iw, H), 0, 0);
+          // the new picture replaces the old one only when it is complete (no flicker)
+          this.specCache.set(ln.ch, { key, start, spp, canvas: cv });
           this.dirty.main = true; this.invalidate('main');
-        };
-        if (pool) {
-          let i = 0;
-          const next = async () => {
-            while (i < work.length && gen === this.specGen) {
-              const t = work[i++], j = job(t);
-              const px = await pool.run(j, [j.x.buffer]);
-              done(t, px);
-            }
-          };
-          await Promise.all(Array.from({ length: K }, next));
-        } else {
-          // no workers: compute on the page, in small pieces so the page stays responsive
-          for (const t of work) {
-            if (gen !== this.specGen) return;
-            done(t, AA.specKernel(job(t)));
-            await new Promise(r => setTimeout(r, 0));
-          }
         }
-      } catch (e) {
-        console.warn('Spektrogramm:', e);
-        // workers failed (e.g. could not be started): compute on the page from now on
-        if (pool && gen === this.specGen) { specPoolObj = null; this.specBusy = false; this.specCache.clear(); this.scheduleSpec(); }
       } finally { if (gen === this.specGen) this.specBusy = false; }
     }
 
