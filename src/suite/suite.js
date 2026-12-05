@@ -69,6 +69,7 @@
     AA.i18n.set(AA.prefs.get('lang'));
     AA.i18n.apply(document);
     fillSelects(); renderHome(); crumb();
+    if (AA.buddy) AA.buddy.onLang();
     for (const id in inited) tools[id].onLang && tools[id].onLang();
   }
 
@@ -108,6 +109,7 @@
     AA.i18n.apply(document);
     $('suiteLogo').innerHTML = AA.logo.svg(30); AA.logo.favicon();
     fillSelects(); renderHome();
+    if (AA.buddy) AA.buddy.init();
 
     $('suiteTheme').onchange = (e) => { AA.prefs.set('theme', e.target.value); applyTheme(); };
     // full screen for the whole suite (hidden where the browser does not allow it, e.g. inside some frames)

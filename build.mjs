@@ -10,7 +10,7 @@ const MAIN = [
   'core/bytes.js', 'core/fft.js', 'core/pcm.js', 'analysis/spec.js',
   'parsers/id3.js', 'parsers/riff.js', 'parsers/mpeg.js', 'parsers/xiph.js', 'parsers/mp4.js', 'parsers/index.js',
   'analysis/measure.js', 'engine/ffmpeg.js',
-  'suite/previews.js', 'suite/suite.js',
+  'suite/previews.js', 'suite/buddy.js', 'suite/suite.js',
   'analyser/view.js', 'analyser/film.js', 'analyser/scopes.js', 'analyser/player.js', 'analyser/panels.js', 'analyser/app.js',
   'gen/core.js', 'avsync/app.js', 'audiogen/app.js', 'videogen/app.js', 'immersive/app.js',
 ];
