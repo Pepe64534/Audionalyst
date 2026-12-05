@@ -133,7 +133,8 @@
       const sp = Math.sin(u * Math.PI); H.sx = 1 + sp * 0.1; H.sy = 1 - sp * 0.08;
       H.look = { x: Math.sign(x - x0) * 0.9, y: Math.sign(y - y0) * 0.4 };
     });
-    await tween(240, (u) => { const k = Math.sin(u * Math.PI); H.sx = 1 + k * 0.12; H.sy = 1 - k * 0.12; H.rot *= 0.75; });
+    await tween(240, (u) => { if (tok !== H.token) return; const k = Math.sin(u * Math.PI); H.sx = 1 + k * 0.12; H.sy = 1 - k * 0.12; H.rot *= 0.75; });
+    if (tok !== H.token) { H.sx = H.sy = 1; return; }
     H.rot = 0; H.sx = H.sy = 1; H.flying = false;
   }
 
@@ -494,7 +495,7 @@
 
   // dragging: from the button or Harald himself
   function dragStart(e, from) {
-    if (e.button || (from === 'harald' && !H.on)) return;
+    if (e.button || (from === 'harald' && H.el.hidden)) return; // also while he flies back into his button
     const st = { x0: e.clientX, y0: e.clientY, from, id: e.pointerId, moved: false, hit: null,
       sx: { ext: e.clientX, dir: 0 }, sy: { ext: e.clientY, dir: 0 }, rev: [] };
     H.madUntil = 0;
@@ -520,7 +521,7 @@
       const br = H.btn.getBoundingClientRect();
       const mad = performance.now() < H.madUntil; H.madUntil = 0;
       if (ev.type === 'pointercancel' || (!mad && Math.hypot(ev.clientX - (br.left + br.width / 2), ev.clientY - (br.top + br.height / 2)) < 36)) return stop();
-      if (mad) return sulk();
+      if (mad && !st.hit) return sulk(); // angry but dropped on something: he calms down and explains it
       explain(st.hit || { title: 'Hm …', text: 'Dazu weiß ich leider nichts. Zieh mich auf einen Knopf, eine Anzeige, eine Spur oder einen Messwert.', expr: 'think' });
     };
     addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
@@ -546,6 +547,7 @@
   }
   function begin(ev) {
     ++H.token; H.mode = 'explain'; H.bub.classList.remove('show'); H.talk = 0; H.point = null;
+    if (!H.on && !H.el.hidden) { H.on = true; H.sx = H.sy = 1; H.btn.classList.add('on'); H.btn.setAttribute('aria-pressed', 'true'); } // caught on his way back
     if (!H.on) {
       const br = H.btn.getBoundingClientRect();
       H.on = true; H.x = br.left + br.width / 2; H.y = br.top + br.height / 2; H.scale = 0.2; H.rot = 0;
@@ -624,7 +626,7 @@
     if (!H.on) return;
     H.on = false; H.drag = false; H.mode = null; const tok = ++H.token;
     H.bub.classList.remove('show'); showSpot(null); H.talk = 0; H.point = null; H.expr = 'wave';
-    document.body.classList.remove('htour', 'hdrag');
+    document.body.classList.remove('hdrag'); // 'htour' stays until he is gone, so he can be caught on his way back
     const br = H.btn.getBoundingClientRect();
     if (!reduce()) {
       await flyTo(br.left + br.width / 2, br.top + br.height / 2 + 70, tok);
@@ -633,6 +635,7 @@
       if (tok !== H.token) return;
     }
     H.scale = 0; H.el.hidden = true; H.btn.classList.remove('on'); H.btn.setAttribute('aria-pressed', 'false');
+    document.body.classList.remove('htour');
   }
 
   function init() {
