@@ -380,6 +380,7 @@
     'Bitrate': 'Wie viele Daten pro Sekunde gespeichert sind. Mehr heißt meist bessere Qualität.',
     'Gesamtbitrate': 'Die Datenmenge pro Sekunde für die ganze Datei, alle Spuren zusammen.',
     'Dauer': 'Wie lang die Datei ist.',
+    'Container': 'Die Hülle der Datei, in der Ton, Bild, Untertitel und Tags zusammen stecken, zum Beispiel MP4, MKV oder WAV. Der Container bestimmt, welche Codecs hinein dürfen.',
     'Encoder-Delay': 'Stille, die der Encoder am Anfang und Ende einfügt. Gute Player schneiden sie weg.',
     'Auflösung': 'Breite mal Höhe des Bildes in Pixeln.',
     'Bildrate': 'Wie viele Bilder pro Sekunde gezeigt werden.',
@@ -459,6 +460,17 @@
     const lab = a.closest('label'); if (lab) return clean(lab.textContent.replace(a.textContent || '', ''));
     return clean(a.getAttribute('aria-label')) || (a.matches('select, input') ? '' : clean(a.textContent).slice(0, 40));
   }
+  // the general text plus the value-dependent facts (codec pros and cons, what the measured value means …)
+  const more = (a, b) => [a, b].filter(Boolean).join('\n\n');
+  function rowFacts(tr, k) {
+    if (!AA.facts) return '';
+    try {
+      const ctx = {};
+      for (const r of tr.closest('table').rows) { if (!r.cells.length) continue; const kk = termOf(clean(r.cells[0].textContent)); const val = clean([...r.cells].slice(1).map(c => c.textContent).join(' ')); if (kk && !(kk in ctx)) ctx[kk] = val; ctx['#' + clean(r.cells[0].textContent)] = val; }
+      // the file table holds the container; the codec of a video table comes from the same table
+      return AA.facts.row(k, [...tr.cells].slice(1).map(c => clean(c.textContent)), ctx);
+    } catch (err) { return ''; }
+  }
   function explainAt(x, y) {
     const e = document.elementsFromPoint(x, y).find(n => !n.closest('.harald, .hbub, .hspot'));
     if (!e) return null;
@@ -476,16 +488,27 @@
       for (const [sel, title, text] of PARTS) if (a.matches(sel)) return { node: a, title, text };
       if (a.tagName === 'TR' && a.cells.length) {
         const lab = clean(a.cells[0].textContent), k = termOf(lab);
-        if (k) return { node: a, title: lab, text: t(TERMS[k]), raw: true };
+        if (k) {
+          const vid = k === 'Bittiefe' && [...a.closest('table').rows].some(r => r.cells.length && termOf(clean(r.cells[0].textContent)) === 'Auflösung');
+          return { node: a, title: lab, text: more(t(vid ? 'Wie fein Helligkeit und Farbe abgestuft sind. 8 Bit sind 256 Stufen, 10 Bit schon 1024.' : TERMS[k]), rowFacts(a, k)), raw: true };
+        }
         if (a.title) return { node: a, title: lab, text: a.title, raw: true };
       }
       if (a.tagName === 'H3') { const lab = clean(a.textContent), k = termOf(lab); if (k || a.title) return { node: a, title: lab, text: k ? t(TERMS[k]) : a.title, raw: true }; }
+      if (a.matches('.big3 .tile')) {
+        const l = a.querySelector('.l'), v = a.querySelector('.v'), lab = clean(l && l.textContent), val = clean(v && v.textContent);
+        const k = /LUFS/.test(val) ? 'Integriert' : /dBTP/.test(val) ? 'True Peak' : /LU\b/.test(val) ? 'LRA' : termOf(lab);
+        const f = AA.facts ? AA.facts.tile(lab, val) : '';
+        if (k || f) return { node: a, title: lab, text: more(k ? t(TERMS[k]) : '', f), raw: true };
+      }
       if (a.matches('input, select, textarea') && a.id) {
         const k = a.id.replace(/^[a-z]_/, ''), name = nameOf(a) || a.id, box = a.closest('form.set > div, .chks label') || a;
         let text = FIELDS[k] ? t(FIELDS[k]) : '';
         if (!text && a.title) text = a.title;
         if (!text) text = t('Hier stellst du „{n}“ ein.', { n: name });
         if (a.tagName === 'SELECT' && a.selectedOptions[0]) text += ' ' + t('Gerade gewählt: {v}.', { v: clean(a.selectedOptions[0].textContent) });
+        const pre = a.id.slice(0, 2), get = (n) => { const o = document.getElementById(pre + n); return o ? o.value : ''; };
+        try { text = more(text, AA.facts ? AA.facts.field(k, a.value, get) : ''); } catch (err) { /* no extra facts */ }
         return { node: box, title: name, text, raw: true };
       }
       if (a.title && !/^(BODY|MAIN|SECTION|ASIDE)$/.test(a.tagName)) return { node: a, title: nameOf(a) || clean(a.title.split(/[.:(]/)[0]), text: a.title, raw: true };
@@ -531,15 +554,15 @@
     const last = st.rev.length ? st.rev[st.rev.length - 1] : 0;
     if (now - last > 300 || st.rev.filter(t => now - t < 600).length < 2) H.madUntil = 0;
   }
-  // shaking = the pointer turns back and forth quickly: 4 turns of at least 28 px within 1.2 s make him angry
+  // shaking = the pointer turns back and forth quickly and strongly: 6 turns of at least 90 px within 1.2 s make him angry
   function shake(st, ev) {
     const now = performance.now();
     for (const [a, v] of [[st.sx, ev.clientX], [st.sy, ev.clientY]]) {
       if ((v - a.ext) * (a.dir || 1) > 0 && a.dir) a.ext = v;
-      else if (Math.abs(v - a.ext) >= 28) { if (a.dir) st.rev.push(now); a.dir = Math.sign(v - a.ext); a.ext = v; }
+      else if (Math.abs(v - a.ext) >= 90) { if (a.dir) st.rev.push(now); a.dir = Math.sign(v - a.ext); a.ext = v; }
     }
     st.rev = st.rev.filter(t => now - t < 1200);
-    if (st.rev.length >= 4) {
+    if (st.rev.length >= 6) {
       if (now >= H.madUntil && !reduce() && H.el.animate) H.el.animate([{ filter: 'none' }, { filter: 'drop-shadow(0 0 10px rgba(230,50,50,.8))' }, { filter: 'none' }], { duration: 500 });
       H.madUntil = now + 1400;
     }

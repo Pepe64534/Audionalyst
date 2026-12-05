@@ -296,6 +296,8 @@
     "Harald: Klick für einen Rundgang, oder zieh ihn auf etwas, dann erklärt er es.": "Harald: click for a tour, or drag him onto something and he explains it.",
     "Klick mich für einen Rundgang oder zieh mich auf etwas, dann erkläre ich es dir.": "Click me for a tour or drag me onto something and I'll explain it.",
     "Hallo, ich bin Harald!": "Hello, I'm Harald!",
+    "Wie fein Helligkeit und Farbe abgestuft sind. 8 Bit sind 256 Stufen, 10 Bit schon 1024.": "How finely brightness and colour are graded. 8 bit gives 256 steps, 10 bit already 1024.",
+    "Die Hülle der Datei, in der Ton, Bild, Untertitel und Tags zusammen stecken, zum Beispiel MP4, MKV oder WAV. Der Container bestimmt, welche Codecs hinein dürfen.": "The wrapper of the file that holds audio, video, subtitles and tags together, for example MP4, MKV or WAV. The container decides which codecs are allowed inside.",
     "Ich zeige dir kurz, was es hier gibt. Weiter geht es mit „Weiter“ oder der Pfeiltaste, mit Esc hörst du auf.": "I'll quickly show you what's here. Continue with “Next” or the arrow key, stop with Esc.",
     "Die Werkzeuge": "The tools",
     "Jede Kachel öffnet ein Werkzeug: den A/V-Analysator zum Messen und die Generatoren für Testtöne, Testbilder und A/V-Sync-Videos.": "Each tile opens a tool: the A/V analyser for measuring and the generators for test tones, test pictures and A/V sync videos.",
