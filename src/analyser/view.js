@@ -108,7 +108,11 @@
       // channels switched off in the channel menu (doc.hidden, a Set) get no lanes; the others share the height
       const all = this.doc ? this.doc.channels.length : 2, hid = this.doc && this.doc.hidden;
       const vis = Array.from({ length: all }, (_, c) => c).filter(c => !(hid && hid.has(c)));
-      const n = vis.length, out = [];
+      const out = [];
+      // picture strip of a video file: fixed height at the bottom
+      const film = this.doc && this.doc.film && !(hid && hid.has('film'));
+      if (film) { const fh = Math.round(Math.min(84, vis.length ? h * 0.3 : h)); h -= fh; out.push({ type: 'film', y: Math.round(h), h: fh }); }
+      const n = vis.length;
       if (!n) return out;
       const mode = this.mode;
       const waveH = mode === 'wave' ? h / n : mode === 'spec' ? 0 : (h * 0.42) / n;
@@ -116,7 +120,7 @@
       let y = 0;
       if (waveH) for (const c of vis) { out.push({ type: 'wave', ch: c, y: Math.round(y), h: Math.round(y + waveH) - Math.round(y) }); y += waveH; }
       if (specH) for (const c of vis) { out.push({ type: 'spec', ch: c, y: Math.round(y), h: Math.round(y + specH) - Math.round(y) }); y += specH; }
-      return out;
+      return out.sort((a, b) => a.y - b.y);
     }
 
     /* ---------- rendering ---------- */
@@ -141,12 +145,16 @@
       const lanes = this.lanes(h);
       this._lanes = lanes; this.tileFrame++;
       ctx.font = '11px ' + U.cssVar('--mono');
+      const film = this.doc.film;
+      if (film) film.active = lanes.some(l => l.type === 'film');
       if (!lanes.length) {
         ctx.fillStyle = css.ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '14px ' + U.cssVar('--font');
-        ctx.fillText(AA.t('Alle Kanäle ausgeblendet. Im Menü „Kanäle“ wieder einschalten.'), w / 2, h / 2);
+        ctx.fillText(AA.t('Alle Spuren ausgeblendet. Im Menü „Spuren“ wieder einschalten.'), w / 2, h / 2);
       }
       for (const ln of lanes) {
-        if (ln.type === 'wave') this.drawWave(ctx, ln, w, css); else this.drawSpecLane(ctx, ln, w, css);
+        if (ln.type === 'wave') this.drawWave(ctx, ln, w, css);
+        else if (ln.type === 'film') { film.draw(ctx, ln, w, this, css, !this.doc.hidden.has('luma')); film.pump(); }
+        else this.drawSpecLane(ctx, ln, w, css);
         // separator
         ctx.fillStyle = css.line; ctx.fillRect(0, ln.y + ln.h - 1, w, 1);
       }
@@ -603,7 +611,7 @@
       // horizontal: level cursors in waveform lanes, frequency cursors in spectrogram lanes
       ctx.setLineDash([5, 3]); ctx.lineWidth = 1;
       for (const ln of lanes) {
-        if (ln.type === 'wave' ? !c.y : !c.f) continue;
+        if (ln.type === 'film' || (ln.type === 'wave' ? !c.y : !c.f)) continue;
         const items = ln.type === 'wave' ? [['Y1', this.ampToY(c.y1, ln)], ['Y2', this.ampToY(c.y2, ln)]] : [['F1', this.freqToY(c.f1, ln)], ['F2', this.freqToY(c.f2, ln)]];
         const col = ln.type === 'wave' ? colY : colF;
         items.forEach(([name, y0], i) => {
@@ -631,7 +639,7 @@
       const da = Math.abs(this.sampleToX(c.a) - p.x), db = Math.abs(this.sampleToX(c.b) - p.x);
       if (c.t && Math.min(da, db) <= 5) return { k: db < da ? 'b' : 'a' };
       const ln = this.laneAt(p.y); if (!ln) return null;
-      if (ln.type === 'wave' ? !c.y : !c.f) return null;
+      if (ln.type === 'film' || (ln.type === 'wave' ? !c.y : !c.f)) return null;
       if (ln.type === 'wave') { for (const k of ['y1', 'y2']) if (Math.abs(this.ampToY(c[k], ln) - p.y) <= 5) return { k, ln }; }
       else for (const k of ['f1', 'f2']) if (Math.abs(this.freqToY(c[k], ln) - p.y) <= 5) return { k, ln };
       return null;
@@ -738,7 +746,11 @@
           const anchor = this.sel ? (Math.abs(s - this.sel.a) < Math.abs(s - this.sel.b) ? this.sel.b : this.sel.a) : this.cursor;
           drag = { anchor, x0: p.x, moved: true };
           this.setSel(anchor, s);
-        } else drag = { anchor: s, x0: p.x, moved: false };
+        } else {
+          // in the picture strip a click puts the cursor exactly at the start of the frame
+          const ln = this.laneAt(p.y), f = ln && ln.type === 'film' && this.doc.film && this.doc.film.frameAt(s / this.doc.sr);
+          drag = { anchor: f ? Math.max(0, Math.round(f.t0 * this.doc.sr)) : s, x0: p.x, moved: false };
+        }
       });
       ov.addEventListener('pointermove', (e) => {
         if (!this.doc) return;

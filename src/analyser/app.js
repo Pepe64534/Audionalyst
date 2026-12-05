@@ -2,7 +2,7 @@
 (function (AA) {
   'use strict';
   const U = AA.ui, P = AA.panels, $ = U.$, t = (s, v) => AA.t(s, v), L = (s, v) => AA.L(s, v);
-  const DEFAULTS = { follow: 'page', curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'db', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
+  const DEFAULTS = { follow: 'page', curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'db', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info', foldL: false, foldR: false };
   const MAX_OWN_PARSE = 768 * 1024 * 1024;
 
   const app = {
@@ -68,7 +68,7 @@
       const busy = d.status !== 'bereit' && !d.error;
       return `<div class="fi ${app.cur === d ? 'on' : ''}" role="option" tabindex="0" aria-selected="${app.cur === d}" data-id="${d.id}">
         <span class="ic"><svg class="i"><use href="#${isVideo ? 'i-film' : 'i-note'}"/></svg></span>
-        <span class="nm" title="${U.esc(d.name)}">${U.esc(d.name)}</span>
+        <span class="nm" title="${U.esc(d.name)}">${U.esc(d.name)}</span><span class="short">${U.esc(d.name.replace(/\.[^.]+$/, '').slice(0, 8))}</span>
         <button class="b x" data-close="${d.id}" title="${U.esc(t('Schließen'))}" aria-label="${U.esc(t('Datei schließen'))}"><svg class="i"><use href="#i-x"/></svg></button>
         <span class="sub">${sub1}</span><span class="sub">${sub2}</span>
         ${busy ? `<span class="bar"><i style="width:${Math.round(d.progress * 100)}%"></i></span>` : ''}
@@ -87,24 +87,39 @@
     showBusy(doc && doc.status !== 'bereit' && !doc.error ? doc : null);
   }
     const CH_DESC = { L: 'Front links', R: 'Front rechts', C: 'Center', LFE: 'Subwoofer (LFE)', Ls: 'Surround links', Rs: 'Surround rechts', Lss: 'Seite links', Rss: 'Seite rechts', Cs: 'Surround Mitte', Lc: 'Front links innen', Rc: 'Front rechts innen', Mono: 'Mono' };
+  /** Everything the track menu can switch: the channels, and for video files the picture strip and its brightness line. */
+  function trackItems(d) {
+    const items = d.channels.map((_, c) => c);
+    if (d.film) items.push('film', 'luma');
+    return items;
+  }
   function renderChMenu() {
-    const d = app.cur, ok = d && d.channels && d.channels.length > 1 && d.status === 'bereit';
+    const d = app.cur, ok = d && d.channels && d.status === 'bereit' && (d.channels.length > 1 || d.film);
     $('chWrap').hidden = !ok;
     if (!ok) { $('chMenu').hidden = true; return; }
     d.hidden = d.hidden || new Set();
-    const names = AA.shortNames(d.chNames, d.channels.length), on = d.channels.length - d.hidden.size;
-    $('chCount').textContent = t('{a} von {b}', { a: on, b: d.channels.length });
-    $('bCh').classList.toggle('on', d.hidden.size > 0);
-    $('chList').innerHTML = names.map((nm, c) => `<label><input type="checkbox" data-c="${c}"${d.hidden.has(c) ? '' : ' checked'}><span class="nm">${U.esc(nm)}</span><span class="ds">${CH_DESC[nm] ? U.esc(t(CH_DESC[nm])) : ''}</span></label>`).join('');
+    const names = AA.shortNames(d.chNames, d.channels.length), items = trackItems(d), on = items.filter(k => !d.hidden.has(k)).length;
+    $('chCount').textContent = t('{a} von {b}', { a: on, b: items.length });
+    $('bCh').classList.toggle('on', on < items.length);
+    const row = (k, nm, ds, sub) => `<label${sub ? ' class="sub"' : ''}><input type="checkbox" data-c="${k}"${d.hidden.has(k) ? '' : ' checked'}${sub && d.hidden.has('film') ? ' disabled' : ''}><span class="nm">${U.esc(nm)}</span><span class="ds">${U.esc(ds)}</span></label>`;
+    let h = names.map((nm, c) => row(c, nm, CH_DESC[nm] ? t(CH_DESC[nm]) : '')).join('');
+    if (d.film) h += '<div class="sep"></div>' + row('film', t('Bild'), t('Videobilder')) + row('luma', '', t('Helligkeitslinie'), true);
+    $('chList').innerHTML = h;
   }
   function chChanged() { const D = app.display; D.specCache.clear(); D.invalidate(); renderChMenu(); }
-  function docView(d) { d.hidden = d.hidden || new Set(); return { channels: d.channels, sr: d.sr, length: d.length, pyramid: d.pyramid, chNames: AA.shortNames(d.chNames, d.channels.length), hidden: d.hidden, store: d.specStore || (d.specStore = new Map()) }; }
+  function docView(d) {
+    if (!d.hidden) { d.hidden = new Set(); d.hidden.add('luma'); } // brightness line starts switched off
+    const film = AA.Film.forDoc(d);
+    if (film) film.onUpdate = () => { if (app.cur === d) app.display.invalidate('main'); };
+    return { channels: d.channels, sr: d.sr, length: d.length, pyramid: d.pyramid, chNames: AA.shortNames(d.chNames, d.channels.length), hidden: d.hidden, store: d.specStore || (d.specStore = new Map()), film };
+  }
 
   function closeDoc(id) {
     const i = app.docs.findIndex(d => d.id === id); if (i < 0) return;
     const d = app.docs[i];
     if (d.status !== 'bereit' && !d.error) { U.toast(t('Datei wird noch verarbeitet')); return; }
     app.docs.splice(i, 1);
+    if (d.film) { d.film.close(); d.film = null; }
     if (app.cur === d) { app.player.stop(true); select(app.docs[i] || app.docs[i - 1] || null); }
     else renderList();
   }
@@ -402,7 +417,8 @@
     let t = U.time(s / sr, app.settings.timeFmt, sr);
     if (h.lane && si >= 0 && si < d.length) {
       const names = AA.shortNames(d.chNames, d.channels.length);
-      if (h.lane.type === 'wave') { const val = d.channels[h.lane.ch][si]; t += `  ${names[h.lane.ch]}: ${U.num(val, 6)} (${U.db(20 * Math.log10(Math.abs(val)), 2)} dBFS)`; }
+      if (h.lane.type === 'film') { const ft = d.film && d.film.hoverText(s / sr); if (ft) t += '  ' + ft; }
+      else if (h.lane.type === 'wave') { const val = d.channels[h.lane.ch][si]; t += `  ${names[h.lane.ch]}: ${U.num(val, 6)} (${U.db(20 * Math.log10(Math.abs(val)), 2)} dBFS)`; }
       else { const f = v.yToFreq(h.y, h.lane); t += `  ${U.hz(Math.round(f))}  ${U.db(v.specValueAt(h.lane.ch, s, f), 1)} dB`; }
     }
     $('stHover').textContent = t;
@@ -461,7 +477,7 @@
   }
   function onLang() {
     if (!app.display) return;
-    renderEngineState(); renderList(); renderPane(); updateLcd(); updateStatus(); updateCursors(); renderChMenu(); if (app.setFollow) app.setFollow(app.settings.follow);
+    renderEngineState(); renderList(); renderPane(); updateLcd(); updateStatus(); updateCursors(); renderChMenu(); if (app.setFollow) app.setFollow(app.settings.follow); if (app.onLangFold) app.onLangFold();
     app.display.overviewCache = null; app.display.invalidate();
     if (app.cur) showBusy(app.cur.status !== 'bereit' && !app.cur.error ? app.cur : null);
   }
@@ -504,9 +520,9 @@
     const chMenu = (open) => { $('chMenu').hidden = !open; $('bCh').setAttribute('aria-expanded', open); };
     $('bCh').onclick = (e) => { e.stopPropagation(); chMenu($('chMenu').hidden); };
     $('chMenu').onclick = (e) => e.stopPropagation();
-    $('chMenu').onchange = (e) => { const d = app.cur; if (!d || !d.hidden) return; const c = +e.target.dataset.c; if (e.target.checked) d.hidden.delete(c); else d.hidden.add(c); chChanged(); };
+    $('chMenu').onchange = (e) => { const d = app.cur; if (!d || !d.hidden) return; const v = e.target.dataset.c, c = /^\d+$/.test(v) ? +v : v; if (e.target.checked) d.hidden.delete(c); else d.hidden.add(c); chChanged(); };
     $('chAll').onclick = () => { const d = app.cur; if (d && d.hidden) { d.hidden.clear(); chChanged(); } };
-    $('chNone').onclick = () => { const d = app.cur; if (d && d.hidden) { d.channels.forEach((_, c) => d.hidden.add(c)); chChanged(); } };
+    $('chNone').onclick = () => { const d = app.cur; if (d && d.hidden) { trackItems(d).forEach(k => d.hidden.add(k)); chChanged(); } };
     addEventListener('click', (e) => { if (!e.target.closest('.chwrap')) chMenu(false); });
     $('bZin').onclick = () => D.zoomAt(0.5, AA.Display.GUT + D.contentW() / 2);
     $('bZout').onclick = () => D.zoomAt(2, AA.Display.GUT + D.contentW() / 2);
@@ -546,7 +562,31 @@
     vsel('specMap', 'specMap', v => D.spec.map = v);
 
     // tabs
-    document.querySelectorAll('.tab').forEach(t => t.onclick = () => { app.tab = S.tab = t.dataset.tab; save(); renderPane(); });
+    document.querySelectorAll('.tab').forEach(t => t.onclick = () => { app.tab = S.tab = t.dataset.tab; save(); renderPane(); renderHandle(); });
+    // folding side bars (kept in the settings)
+    const mainEl = document.querySelector('[data-view=analyser] .main');
+    const renderHandle = () => { $('vtList').innerHTML = [...document.querySelectorAll('.side .tab')].map(t => `<button class="vt${t.dataset.tab === app.tab ? ' on' : ''}" data-tab="${t.dataset.tab}"><span>${U.esc(t.textContent)}</span></button>`).join(''); };
+    const applyFold = () => {
+      mainEl.classList.toggle('lc', !!S.foldL); mainEl.classList.toggle('rc', !!S.foldR);
+      $('bColL').querySelector('.chev').textContent = S.foldL ? '»' : '«';
+      $('bColL').title = t(S.foldL ? 'Dateileiste ausklappen' : 'Dateileiste einklappen'); $('bColL').setAttribute('aria-expanded', !S.foldL);
+      renderHandle();
+      if (!S.foldR && (app.tab === 'meas' || app.tab === 'spec')) requestAnimationFrame(() => renderPane());
+    };
+    $('bColL').onclick = () => { S.foldL = !S.foldL; save(); applyFold(); };
+    $('bColR').onclick = () => { S.foldR = true; save(); applyFold(); };
+    $('sideHandle').onclick = (e) => { const v = e.target.closest('.vt'); if (v) { app.tab = S.tab = v.dataset.tab; } S.foldR = false; save(); applyFold(); renderPane(); };
+    app.onLangFold = () => renderHandle();
+    applyFold();
+    // folded file list: full name and details next to the symbol under the mouse
+    const tip = document.createElement('div'); tip.className = 'ftip'; tip.hidden = true; document.body.appendChild(tip);
+    $('flist').addEventListener('mouseover', (e) => {
+      const fi = e.target.closest('.fi'); if (!fi || !S.foldL) { tip.hidden = true; return; }
+      const r = fi.getBoundingClientRect();
+      tip.innerHTML = `<b>${U.esc(fi.querySelector('.nm').textContent)}</b>` + [...fi.querySelectorAll('.sub')].map(x => `<span>${U.esc(x.textContent)}</span>`).join('');
+      tip.style.left = (r.right + 6) + 'px'; tip.style.top = (r.top + 4) + 'px'; tip.hidden = false;
+    });
+    $('flist').addEventListener('mouseleave', () => { tip.hidden = true; });
 
     // file list
     $('flist').onclick = (e) => {

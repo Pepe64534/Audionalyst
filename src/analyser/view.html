@@ -34,6 +34,7 @@
     <aside class="files">
       <div class="fh"><h2 data-t>Geöffnete Dateien</h2>
         <button class="b" id="bAdd" data-t-title="Datei hinzufügen"><svg class="i"><use href="#i-plus"/></svg></button>
+        <button class="b colb" id="bColL" data-t-title="Dateileiste einklappen" aria-expanded="true"><span class="chev">«</span></button>
       </div>
       <div class="flist" id="flist" role="listbox" data-t-aria="Geöffnete Dateien"></div>
       <div class="fhint" id="engineState"></div>
@@ -45,7 +46,7 @@
           <button data-v="wave" data-t>Wellenform</button><button data-v="both" class="on" data-t>Beides</button><button data-v="spec" data-t>Spektrogramm</button>
         </div>
         <span class="chwrap" id="chWrap" hidden>
-          <button class="b solid" id="bCh" aria-haspopup="true" aria-expanded="false" data-t-title="Kanäle ein- und ausblenden"><svg class="i"><use href="#i-chans"/></svg><span data-t>Kanäle</span> <span class="chcount" id="chCount"></span><span class="caret">▾</span></button>
+          <button class="b solid" id="bCh" aria-haspopup="true" aria-expanded="false" data-t-title="Spuren ein- und ausblenden"><svg class="i"><use href="#i-chans"/></svg><span data-t>Spuren</span> <span class="chcount" id="chCount"></span><span class="caret">▾</span></button>
           <div class="chmenu" id="chMenu" hidden>
             <div class="hd"><button class="b solid" id="chAll" data-t>Alle</button><button class="b solid" id="chNone" data-t>Keine</button></div>
             <div id="chList"></div>
@@ -99,7 +100,9 @@
         <button class="tab" role="tab" data-tab="spec" data-t>Spektrum</button>
         <button class="tab" role="tab" data-tab="cur" data-t>Cursor</button>
         <button class="tab" role="tab" data-tab="ff">ffmpeg</button>
+        <button class="b colb" id="bColR" data-t-title="Leiste einklappen" aria-expanded="true"><span class="chev">»</span></button>
       </div>
+      <div class="handle" id="sideHandle" data-t-title="Leiste öffnen"><button class="b colb" id="bOpenR" data-t-title="Leiste öffnen"><span class="chev">«</span></button><div id="vtList"></div></div>
       <div class="pane" id="pane"></div>
     </aside>
   </div>
