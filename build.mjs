@@ -38,7 +38,8 @@ const css = CSS.map(src).join('\n').replace('/*@@FONTS@@*/', () => fontCss);
 let html = src('suite/index.html')
   .replace('/*@@CSS@@*/', () => css)
   .replace(/<!--@@VIEW:(\w+)@@-->/g, (m, id) => src(VIEWS[id]))
-  .replace('/*@@JS@@*/', () => js);
+  .replace('/*@@JS@@*/', () => js)
+  .replace('@@VERSION@@', () => JSON.parse(fs.readFileSync('package.json', 'utf8')).version.replace(/\.0$/, ''));
 const worker = WORKER.map(f => src(f)).join('\n');
 const ffworker = src('workers/ffworker.js');
 const specWorker = SPEC_WORKER.map(f => src(f)).join('\n');

@@ -100,6 +100,7 @@ details summary{cursor:pointer;color:var(--ink2);margin:10px 0 4px}
 .home{overflow:auto;background:var(--bg)}
 .homeIn{max-width:980px;margin:0 auto;padding:48px 24px 40px}
 .homeIn h1{font-size:40px;line-height:1.05;margin:0 0 8px;letter-spacing:-.5px}
+.homeIn h1 .ver{font-size:.42em;font-weight:500;color:var(--ink2);letter-spacing:0;vertical-align:.55em;margin-left:4px}
 .homeIn .lead{color:var(--ink2);font-size:16px;margin:0 0 28px;max-width:60ch}
 .tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .tools.small{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));margin-top:14px}
