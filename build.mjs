@@ -1,6 +1,6 @@
 // Build: bundles src/ into dist/. No dependencies besides Node.
 //   dist/index.html (+ workers + ffmpeg core)  normal version, needs a web server (or the artifact viewer)
-//   dist/audionalyst-offline.html               everything in one file: double-click, no internet, no server
+//   dist/audionalyst.html                       everything in one file: double-click, no internet, no server
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 const src = (p) => fs.readFileSync(path.join('src', p), 'utf8');
 
@@ -66,6 +66,6 @@ if (process.env.NO_OFFLINE !== '1') {
     + bin('ffmpeg-core.wasm', fs.readFileSync(path.join(core, 'ffmpeg-core.wasm')));
   const i = html.lastIndexOf('<script>');
   const offline = html.slice(0, i) + assets + html.slice(i);
-  fs.writeFileSync(path.join(out, 'audionalyst-offline.html'), offline);
-  console.log('built', path.join(out, 'audionalyst-offline.html'), (offline.length / 1048576).toFixed(1) + ' MB');
+  fs.writeFileSync(path.join(out, 'audionalyst.html'), offline);
+  console.log('built', path.join(out, 'audionalyst.html'), (offline.length / 1048576).toFixed(1) + ' MB');
 }
