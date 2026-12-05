@@ -235,6 +235,7 @@
   /* ================= MEASUREMENTS ================= */
   function measHtml(doc, scope, settings) {
     if (!doc) return '<p class="note">' + t('Noch keine Datei geöffnet.') + '</p>';
+    if (doc.noAudio) return '<p class="note">' + t('Diese Datei hat keine Tonspur. Es wird nur das Bild angezeigt.') + '</p>';
     if (!doc.analysis) return '<p class="note">' + t('Messung läuft …') + '</p>';
     const hasSel = !!doc.selRange;
     const r = scope === 'sel' && doc.selAnalysis ? doc.selAnalysis : doc.analysis;
@@ -350,6 +351,7 @@
   const specState = { size: 8192, window: 'blackmanharris', mode: 'both', ch: 'all', scale: 'log', src: 'auto', floor: -140 };
   function specHtml(doc) {
     if (!doc || !doc.channels) return '<p class="note">' + t('Noch keine Datei geöffnet.') + '</p>';
+    if (doc.noAudio) return '<p class="note">' + t('Diese Datei hat keine Tonspur. Es wird nur das Bild angezeigt.') + '</p>';
     const s = specState, names = AA.shortNames(doc.chNames, doc.channels.length);
     const o = (v, l, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`;
     return `<div class="row">

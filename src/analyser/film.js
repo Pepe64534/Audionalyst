@@ -7,7 +7,7 @@
   'use strict';
   const U = AA.ui;
   const CHUNK = 8;                 // seconds per decode job
-  const TH = 54;                   // picture height (pixels)
+  const TH_STRIP = 90, TH_FULL = 180; // picture height (pixels): strip under audio, video without audio
   const SPRITE_BUDGET = 128 * 1048576; // memory for full chunk pictures (bytes), oldest dropped first
   const DETAIL_PX = 28;            // from this frame width on screen every frame gets its own box
 
@@ -26,7 +26,8 @@
       this.fps = rate(vs.avg_frame_rate) || rate(vs.r_frame_rate) || 25;
       this.cfr = rate(vs.avg_frame_rate) > 0 && Math.abs(rate(vs.avg_frame_rate) - rate(vs.r_frame_rate)) < 1e-3;
       const sar = rate(vs.sample_aspect_ratio) || 1, w = +vs.width || 16, h = +vs.height || 9;
-      this.TW = Math.max(16, Math.min(192, Math.round(TH * w * sar / h / 2) * 2));
+      const TH = this.TH = doc.noAudio ? TH_FULL : TH_STRIP;
+      this.TW = Math.max(16, Math.min(TH * 4, Math.round(TH * w * sar / h / 2) * 2));
       this.dur = doc.length / doc.sr;
       this.K = Math.max(1, Math.ceil(this.dur / CHUNK));      // chunks 0 .. K-1 on the audio time axis
       this.chunks = new Map(); this.state = 'new'; this.err = ''; this.a0 = null; this.mount = null; this.done = 0;
@@ -51,7 +52,9 @@
       const ff = eng();
       await ff.load();
       this.mount = await ff.mount(this.doc.file);
-      // time of the first decoded audio frame: the analyser's sample 0 (the audio is decoded without -copyts)
+      // time of the first decoded audio frame: the analyser's sample 0 (the audio is decoded without -copyts);
+      // without audio the time axis starts at the first video frame
+      if (this.doc.noAudio) { this.a0 = this.vStart; return; }
       const r = await ff.exec(['-hide_banner', '-loglevel', 'info', '-copyts', '-i', this.mount.path, '-map', '0:a:' + this.aIdx, '-af', 'ashowinfo', '-frames:a', '1', '-f', 'null', '-']);
       const m = (r.logs || []).join('\n').match(/n:\s*0\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.e+-]+)/);
       this.a0 = m ? parseFloat(m[1]) : this.fmtStart;
@@ -69,7 +72,7 @@
         const args = ['-hide_banner', '-loglevel', 'info', '-copyts'];
         if (seek > 0) args.push('-ss', seek.toFixed(3), '-noaccurate_seek');
         args.push('-i', this.mount.path, '-map', '0:' + this.vs.index, '-an', '-sn', '-dn', '-vsync', 'passthrough',
-          '-vf', `${trim}scale=${this.TW}:${TH}:flags=area,format=rgb24,showinfo`, '-f', 'rawvideo', '-y', out);
+          '-vf', `${trim}scale=${this.TW}:${this.TH}:flags=area,format=rgb24,showinfo`, '-f', 'rawvideo', '-y', out);
         const r = await ff.exec(args);
         const ts = [];
         for (const l of r.logs || []) { const mm = l.match(/^\s*n:\s*\d+\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.e+-]+)/); if (mm) ts.push(parseFloat(mm[1])); }
@@ -78,34 +81,47 @@
         ff.call('unlink', { path: out }).catch(() => { });
         // landed after the start of the chunk (inexact seeking, e.g. MPEG-TS): try again from further back
         if (seek > 0 && (!ts.length || ts[0] > S + fpsTol) && this.vStart < S) continue;
-        const fb = this.TW * TH * 3, n = Math.min(ts.length, Math.floor(raw.byteLength / fb));
+        const fb = this.TW * this.TH * 3, n = Math.min(ts.length, Math.floor(raw.byteLength / fb));
+        // nothing decoded although the video runs here: the codec cannot be decoded (e.g. AV1, which this ffmpeg lacks)
+        if (!n && (r.logs || []).some(l => /Error while decoding|Decoder .* not found|Conversion failed/.test(l)))
+          throw new Error(AA.t('Video-Codec {c} lässt sich hier nicht dekodieren', { c: String(this.vs.codec_name || '?').toUpperCase() }));
         c.t = new Float64Array(n); c.y = new Float32Array(n);
-        const rgba = new Uint8ClampedArray(n * this.TW * TH * 4);
+        const rgba = new Uint8ClampedArray(n * this.TW * this.TH * 4);
         for (let i = 0; i < n; i++) {
           c.t[i] = ts[i] - this.a0;
           let sum = 0;
-          for (let p = 0, q = i * fb, o = i * this.TW * TH * 4; p < this.TW * TH; p++, q += 3, o += 4) {
+          for (let p = 0, q = i * fb, o = i * this.TW * this.TH * 4; p < this.TW * this.TH; p++, q += 3, o += 4) {
             const R = raw[q], G = raw[q + 1], B = raw[q + 2];
             rgba[o] = R; rgba[o + 1] = G; rgba[o + 2] = B; rgba[o + 3] = 255;
             sum += 0.2126 * R + 0.7152 * G + 0.0722 * B;
           }
-          c.y[i] = sum / (this.TW * TH * 255);
+          c.y[i] = sum / (this.TW * this.TH * 255);
         }
-        c.sprite = toCanvas(rgba, n, this.TW); c.used = performance.now(); spriteBytes += n * this.TW * TH * 4; sprites.add(c); c.bytes = n * this.TW * TH * 4;
+        c.sprite = toCanvas(rgba, n, this.TW, this.TH); c.used = performance.now(); spriteBytes += n * this.TW * this.TH * 4; sprites.add(c); c.bytes = n * this.TW * this.TH * 4;
         // for the zoomed-out view: each frame squeezed to one pixel column (average colour of every picture row); small, kept
-        const prof = new Uint8ClampedArray(n * TH * 4);
-        for (let i = 0; i < n; i++) for (let y = 0; y < TH; y++) {
+        const prof = new Uint8ClampedArray(n * this.TH * 4);
+        for (let i = 0; i < n; i++) for (let y = 0; y < this.TH; y++) {
           let R = 0, G = 0, B = 0;
-          for (let x = 0, o = i * this.TW * TH * 4 + y * this.TW * 4; x < this.TW; x++, o += 4) { R += rgba[o]; G += rgba[o + 1]; B += rgba[o + 2]; }
-          const q = (i * TH + y) * 4; prof[q] = R / this.TW; prof[q + 1] = G / this.TW; prof[q + 2] = B / this.TW; prof[q + 3] = 255;
+          for (let x = 0, o = i * this.TW * this.TH * 4 + y * this.TW * 4; x < this.TW; x++, o += 4) { R += rgba[o]; G += rgba[o + 1]; B += rgba[o + 2]; }
+          const q = (i * this.TH + y) * 4; prof[q] = R / this.TW; prof[q + 1] = G / this.TW; prof[q + 2] = B / this.TW; prof[q + 3] = 255;
         }
         c.prof = prof;
+        // pictures kept for the zoomed-out view: one per calm stretch (new one when the picture changes, at least every 2 s)
+        const keep = [], keepOf = new Int32Array(n), PB = this.TH * 4;
+        for (let i = 0; i < n; i++) {
+          const j = keep.length ? keep[keep.length - 1] : -1;
+          if (j < 0 || c.t[i] - c.t[j] >= 2 || profDiff(prof, i * PB, prof, j * PB, PB) > 10) keep.push(i);
+          keepOf[i] = keep.length - 1;
+        }
+        const fbr = this.TW * this.TH * 4, kr = new Uint8ClampedArray(keep.length * fbr);
+        keep.forEach((i, m) => kr.set(rgba.subarray(i * fbr, (i + 1) * fbr), m * fbr));
+        c.keepOf = keepOf; c.keepSprite = toCanvas(kr, keep.length, this.TW, this.TH);
         if (!c.data) { c.data = true; this.done++; }
         trimSprites();
         return;
       }
     }
-    chunk(k) { let c = this.chunks.get(k); if (!c) { c = { k, data: false, sprite: null, prof: null, t: null, y: null }; this.chunks.set(k, c); } return c; }
+    chunk(k) { let c = this.chunks.get(k); if (!c) { c = { k, data: false, sprite: null, prof: null, keepOf: null, keepSprite: null, t: null, y: null }; this.chunks.set(k, c); } return c; }
 
     /** Which chunk to decode next: visible ones first (with pictures when every frame is shown), then the rest in order. */
     pick() {
@@ -169,7 +185,7 @@
       const t0 = v.start / sr, t1 = (v.start + cw * v.spp) / sr, x = (t) => GUT + (t * sr - v.start) / v.spp;
       const fpx = sr / this.fps / v.spp, detail = fpx >= DETAIL_PX;
       this.want = { t0, t1, detail };
-      const ty = ln.y + 4, H = ln.h - 19, tw = Math.round(H * this.TW / TH);
+      const ty = ln.y + 4, H = ln.h - 19, tw = Math.round(H * this.TW / this.TH);
       ctx.imageSmoothingEnabled = true;
       ctx.font = '10px ' + U.cssVar('--mono'); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       if (this.state === 'error') {
@@ -184,8 +200,9 @@
             if (b < t0 || a > t1) continue;
             const x0 = x(a), x1 = x(b), bw = x1 - x0 - 2;
             if (c.sprite) {
-              const h = Math.min(H, bw * TH / this.TW), iw = h * this.TW / TH;
-              ctx.drawImage(c.sprite, i * this.TW, 0, this.TW, TH, x0 + 1 + (bw - iw) / 2, ty + (H - h) / 2, iw, h);
+              const h = Math.min(H, bw * this.TH / this.TW), iw = h * this.TW / this.TH;
+              const [sx, sy] = spritePos(i, this.TW, this.TH);
+              ctx.drawImage(c.sprite, sx, sy, this.TW, this.TH, x0 + 1 + (bw - iw) / 2, ty + (H - h) / 2, iw, h);
             }
             ctx.fillStyle = css.ink2; ctx.fillRect(Math.round(x0), ln.y, 1, ln.h);
             if (bw > 30) ctx.fillText(this.label(a), x0 + 4, ln.y + ln.h - 4);
@@ -194,9 +211,10 @@
       } else {
         // zoomed out: picture strip, every pixel column shows the brightest frame of its time span squeezed to one
         // column, so no frame is skipped (a single flash frame becomes a bright line, a cut a change of colour)
-        const nc = Math.ceil(cw), best = new Float32Array(nc).fill(-1), from = new Array(nc), idx = new Int32Array(nc);
+        const nc = Math.ceil(cw), best = new Float32Array(nc).fill(-1), from = new Array(nc), idx = new Int32Array(nc), chunkOf = new Map();
         for (let k = Math.max(0, Math.floor(t0 / CHUNK) - 1); k <= Math.min(this.K - 1, Math.floor(t1 / CHUNK)); k++) {
           const c = this.chunks.get(k); if (!c || !c.data) continue;
+          chunkOf.set(c.prof, c);
           for (let i = 0; i < c.t.length; i++) {
             const a = c.t[i], b = i + 1 < c.t.length ? c.t[i + 1] : this.nextStart(c);
             if (b < t0 || a > t1) continue;
@@ -204,14 +222,36 @@
             for (let q = p0; q < p1; q++) if (c.y[i] > best[q]) { best[q] = c.y[i]; from[q] = c.prof; idx[q] = i; }
           }
         }
-        const W = Math.max(1, Math.ceil(cw)), im = new ImageData(W, TH), dd = im.data;
+        // calm stretches (the same picture over many columns, e.g. an info card or black) are shown as pictures,
+        // only the changes in between (flash frames, cuts) as squeezed columns
+        const W = Math.max(1, nc), im = new ImageData(W, this.TH), dd = im.data, PB = this.TH * 4, slit = new Uint8Array(W);
+        const runs = [];
+        for (let q = 0; q < W;) {
+          if (!from[q]) { q++; continue; }
+          let e = q + 1;
+          while (e < W && from[e] && profDiff(from[e], idx[e] * PB, from[q], idx[q] * PB, PB) <= 10) e++;
+          if (e - q >= 24) runs.push([q, e]); else for (let u = q; u < e; u++) slit[u] = 1;
+          q = e;
+        }
         for (let q = 0; q < W; q++) {
-          const pr = from[q]; if (!pr) continue;
-          for (let y = 0, s0 = idx[q] * TH * 4; y < TH; y++) { const sI = s0 + y * 4, dI = (y * W + q) * 4; dd[dI] = pr[sI]; dd[dI + 1] = pr[sI + 1]; dd[dI + 2] = pr[sI + 2]; dd[dI + 3] = 255; }
+          if (!slit[q]) continue;
+          const pr = from[q];
+          for (let y = 0, s0 = idx[q] * PB; y < this.TH; y++) { const sI = s0 + y * 4, dI = (y * W + q) * 4; dd[dI] = pr[sI]; dd[dI + 1] = pr[sI + 1]; dd[dI + 2] = pr[sI + 2]; dd[dI + 3] = 255; }
         }
         const tmp = this._strip || (this._strip = document.createElement('canvas'));
-        tmp.width = W; tmp.height = TH; tmp.getContext('2d').putImageData(im, 0, 0);
+        tmp.width = W; tmp.height = this.TH; tmp.getContext('2d').putImageData(im, 0, 0);
         ctx.imageSmoothingEnabled = false; ctx.drawImage(tmp, GUT, ln.y + 1, W, ln.h - 3); ctx.imageSmoothingEnabled = true;
+        const H2 = ln.h - 3, tw2 = Math.max(8, Math.round(H2 * this.TW / this.TH));
+        for (const [qa, qe] of runs) {
+          ctx.save(); ctx.beginPath(); ctx.rect(GUT + qa, ln.y + 1, qe - qa, H2); ctx.clip();
+          for (let px = qa; px < qe; px += tw2 + 1) {
+            const c = chunkOf.get(from[px]), m = c.keepOf[idx[px]];
+            const [sx, sy] = spritePos(m, this.TW, this.TH);
+            ctx.drawImage(c.keepSprite, sx, sy, this.TW, this.TH, GUT + px, ln.y + 1, tw2, H2);
+          }
+          ctx.restore();
+          ctx.fillStyle = css.line; ctx.fillRect(GUT + qa, ln.y + 1, 1, H2);
+        }
       }
       if (lumaOn && this.state !== 'error') this.drawLuma(ctx, ln, w, v, t0, t1, x);
       ctx.restore();
@@ -244,16 +284,25 @@
     }
   }
 
-  function toCanvas(rgba, n, TW) {
-    const cv = document.createElement('canvas'); cv.width = Math.max(1, n * TW); cv.height = TH;
+  // the pictures sit in a grid (browsers limit canvas width, Firefox to 32767 px): frame i at spritePos(i, TW)
+  const SPRITE_W = 8192;
+  const perRow = (TW) => Math.max(1, Math.floor(SPRITE_W / TW));
+  function spritePos(i, TW, TH) { const k = perRow(TW); return [(i % k) * TW, Math.floor(i / k) * TH]; }
+  function toCanvas(rgba, n, TW, TH) {
+    const k = perRow(TW), cols = Math.max(1, Math.min(n, k)), rows = Math.max(1, Math.ceil(n / k));
+    const cv = document.createElement('canvas'); cv.width = cols * TW; cv.height = rows * TH;
     if (n) {
-      // the pictures sit side by side in one row: frame i at x = i * TW
-      const im = new ImageData(TW * n, TH), d = im.data, fb = TW * TH * 4, row = TW * 4;
-      for (let i = 0; i < n; i++) for (let y = 0; y < TH; y++) d.set(rgba.subarray(i * fb + y * row, i * fb + (y + 1) * row), (y * TW * n + i * TW) * 4);
+      const W = cols * TW, im = new ImageData(W, rows * TH), d = im.data, fb = TW * TH * 4, row = TW * 4;
+      for (let i = 0; i < n; i++) {
+        const [sx, sy] = spritePos(i, TW, TH);
+        for (let y = 0; y < TH; y++) d.set(rgba.subarray(i * fb + y * row, i * fb + (y + 1) * row), ((sy + y) * W + sx) * 4);
+      }
       cv.getContext('2d').putImageData(im, 0, 0);
     }
     return cv;
   }
+  /** Mean difference of two picture-row profiles (0..255). */
+  function profDiff(a, ia, b, ib, len) { let d = 0; for (let k = 0; k < len; k += 4) d += Math.abs(a[ia + k] - b[ib + k]) + Math.abs(a[ia + k + 1] - b[ib + k + 1]) + Math.abs(a[ia + k + 2] - b[ib + k + 2]); return d / (len * 0.75); }
   function dropSprite(c) { if (c.sprite) { spriteBytes -= c.bytes; sprites.delete(c); c.sprite = null; } }
   function trimSprites() {
     if (spriteBytes <= SPRITE_BUDGET) return;

@@ -47,6 +47,7 @@
       // measuring cursors like on a scope: time A/B, level Y1/Y2 (linear amplitude), frequency F1/F2 (Hz)
       this.curs = { on: false, t: true, y: true, f: true, a: 0, b: 0, y1: 0.5, y2: -0.5, f1: 1000, f2: 10000 };
       this.specCache = new Map(); this.specGen = 0; this.specTimer = 0;
+      this.waveShare = 0.42; this.filmH = 84; // row heights (dragged by the user, kept in the settings)
       this.tiles = new Map(); this.tileBytes = 0; this.tileBusy = new Set(); this.tileQ = []; this.tileFrame = 0;
       this.overviewCache = null;
       this.raf = 0; this.dirty = { main: true, ov: true };
@@ -109,14 +110,14 @@
       const all = this.doc ? this.doc.channels.length : 2, hid = this.doc && this.doc.hidden;
       const vis = Array.from({ length: all }, (_, c) => c).filter(c => !(hid && hid.has(c)));
       const out = [];
-      // picture strip of a video file: fixed height at the bottom
+      // picture strip of a video file at the bottom (whole height for a video without audio); heights can be dragged
       const film = this.doc && this.doc.film && !(hid && hid.has('film'));
-      if (film) { const fh = Math.round(Math.min(84, vis.length ? h * 0.3 : h)); h -= fh; out.push({ type: 'film', y: Math.round(h), h: fh }); }
+      if (film) { const fh = Math.round(vis.length ? Math.max(40, Math.min(h - 60, this.filmH)) : h); h -= fh; out.push({ type: 'film', y: Math.round(h), h: fh }); }
       const n = vis.length;
-      if (!n) return out;
-      const mode = this.mode;
-      const waveH = mode === 'wave' ? h / n : mode === 'spec' ? 0 : (h * 0.42) / n;
-      const specH = mode === 'spec' ? h / n : mode === 'wave' ? 0 : (h * 0.58) / n;
+      if (!n) return out.sort((a, b) => a.y - b.y);
+      const mode = this.mode, split = Math.max(0.08, Math.min(0.92, this.waveShare));
+      const waveH = mode === 'wave' ? h / n : mode === 'spec' ? 0 : (h * split) / n;
+      const specH = mode === 'spec' ? h / n : mode === 'wave' ? 0 : (h * (1 - split)) / n;
       let y = 0;
       if (waveH) for (const c of vis) { out.push({ type: 'wave', ch: c, y: Math.round(y), h: Math.round(y + waveH) - Math.round(y) }); y += waveH; }
       if (specH) for (const c of vis) { out.push({ type: 'spec', ch: c, y: Math.round(y), h: Math.round(y + specH) - Math.round(y) }); y += specH; }
@@ -729,6 +730,21 @@
 
     /* ---------- interaction ---------- */
     laneAt(y) { return (this._lanes || []).find(l => y >= l.y && y < l.y + l.h) || null; }
+    /** Border between the row groups (waveform | spectrogram, audio | picture) under the mouse, for dragging. */
+    hitDivider(p) {
+      const L = this._lanes || [];
+      for (let i = 1; i < L.length; i++) {
+        if (L[i].type === L[i - 1].type) continue;
+        if (Math.abs(p.y - L[i].y) <= 4) return { k: L[i].type === 'film' ? 'film' : 'split', y0: L[0].y, film: L.find(l => l.type === 'film') };
+      }
+      return null;
+    }
+    dragDivider(dv, p) {
+      const h = this.cvMain.clientHeight;
+      if (dv.k === 'film') this.filmH = Math.max(40, Math.min(h - 60, h - p.y));
+      else { const audioH = dv.film ? dv.film.y : h; this.waveShare = Math.max(0.08, Math.min(0.92, p.y / audioH)); }
+      this.specCache.clear(); this.invalidate();
+    }
 
     _bind() {
       const ov = this.cvOv;
@@ -737,7 +753,9 @@
       ov.addEventListener('pointerdown', (e) => {
         if (!this.doc || e.button !== 0) return;
         ov.focus({ preventScroll: true });
-        const p = pos(e); if (p.x < GUT) return;
+        const p0 = pos(e), dv = this.hitDivider(p0);
+        if (dv) { ov.setPointerCapture(e.pointerId); drag = { div: dv }; return; }
+        const p = p0; if (p.x < GUT) return;
         ov.setPointerCapture(e.pointerId);
         const hit = this.hitCursor(p);
         if (hit) { drag = { cur: hit }; return; }
@@ -755,6 +773,7 @@
       ov.addEventListener('pointermove', (e) => {
         if (!this.doc) return;
         const p = pos(e);
+        if (drag && drag.div) { this.dragDivider(drag.div, p); return; }
         if (drag && drag.cur) { this.moveCursor(drag.cur, p); }
         else if (drag) {
           if (Math.abs(p.x - drag.x0) > 3) drag.moved = true;
@@ -764,13 +783,14 @@
             if (p.x > ov.clientWidth - 10) this.scrollBy(20); else if (p.x < GUT + 4) this.scrollBy(-20);
           }
         }
-        if (!drag) { const hc = this.hitCursor(p); ov.style.cursor = !hc ? '' : (hc.k === 'a' || hc.k === 'b') ? 'ew-resize' : 'ns-resize'; }
+        if (!drag) { const hc = this.hitDivider(p) ? { k: 'row' } : this.hitCursor(p); ov.style.cursor = !hc ? '' : hc.k === 'row' ? 'row-resize' : (hc.k === 'a' || hc.k === 'b') ? 'ew-resize' : 'ns-resize'; }
         this.hover = { x: p.x, y: p.y, lane: this.laneAt(p.y) };
         this.app.onHover && this.app.onHover(this.hover);
         this.invalidate('ov');
       });
       const end = (e) => {
         if (!drag) return;
+        if (drag.div) { drag = null; this.app.onRowsChanged && this.app.onRowsChanged(); return; }
         if (drag.cur) { drag = null; return; }
         if (!drag.moved) { this.sel = null; this.setCursor(drag.anchor); this.app.onSelection && this.app.onSelection(null); }
         else { this.app.onSelection && this.app.onSelection(this.sel); }
@@ -778,7 +798,7 @@
       };
       ov.addEventListener('pointerup', end); ov.addEventListener('pointercancel', end);
       ov.addEventListener('pointerleave', () => { this.hover = null; this.app.onHover && this.app.onHover(null); this.invalidate('ov'); });
-      ov.addEventListener('dblclick', (e) => { if (!this.doc) return; this.setSel(0, this.doc.length); this.app.onSelection && this.app.onSelection(this.sel); });
+      ov.addEventListener('dblclick', (e) => { if (!this.doc) return; const dv = this.hitDivider(pos(e)); if (dv) { if (dv.k === 'film') this.filmH = 84; else this.waveShare = 0.42; this.specCache.clear(); this.invalidate(); this.app.onRowsChanged && this.app.onRowsChanged(); return; } this.setSel(0, this.doc.length); this.app.onSelection && this.app.onSelection(this.sel); });
       ov.addEventListener('wheel', (e) => {
         if (!this.doc) return;
         e.preventDefault();

@@ -15,7 +15,7 @@
     setVolume(v) { this.vol = v; if (this.gain) this.gain.gain.value = v; }
     /** Play from sample a to b (exclusive). */
     play(a, b) {
-      if (!this.doc) return;
+      if (!this.doc || !this.doc.channels.length) { if (this.doc) AA.ui.toast(AA.t('Keine Tonspur zum Abspielen')); return; }
       this.stop(true);
       this.ensure();
       if (this.ctx.state === 'suspended') this.ctx.resume();

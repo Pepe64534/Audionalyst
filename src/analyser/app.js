@@ -2,7 +2,7 @@
 (function (AA) {
   'use strict';
   const U = AA.ui, P = AA.panels, $ = U.$, t = (s, v) => AA.t(s, v), L = (s, v) => AA.L(s, v);
-  const DEFAULTS = { follow: 'page', curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'db', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info', foldL: false, foldR: false };
+  const DEFAULTS = { follow: 'page', curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'db', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info', foldL: false, foldR: false, rowWave: 0.42, rowFilm: 84 };
   const MAX_OWN_PARSE = 768 * 1024 * 1024;
 
   const app = {
@@ -64,7 +64,8 @@
     el.innerHTML = app.docs.map(d => {
       const isVideo = d.probe && d.probe.streams && d.probe.streams.some(s => s.codec_type === 'video' && !(s.disposition && s.disposition.attached_pic));
       const sub1 = d.error ? '<span class="bad">' + U.esc(d.error.split('\n')[0]) + '</span>' : d.summary ? U.esc(d.summary) : U.esc(t(d.status));
-      const sub2 = d.length ? U.dur(d.length / d.sr) + ' · ' + U.hz(d.sr) + ' · ' + t('{n} K', { n: d.channels.length }) : (d.status === 'bereit' ? t('keine Tonspur') : '');
+      const vsi = d.noAudio && d.probe.streams.find(s => s.codec_type === 'video');
+      const sub2 = d.noAudio ? U.dur(d.length / d.sr) + ' · ' + vsi.width + '×' + vsi.height + ' · ' + t('nur Bild') : d.length ? U.dur(d.length / d.sr) + ' · ' + U.hz(d.sr) + ' · ' + t('{n} K', { n: d.channels.length }) : (d.status === 'bereit' ? t('keine Tonspur') : '');
       const busy = d.status !== 'bereit' && !d.error;
       return `<div class="fi ${app.cur === d ? 'on' : ''}" role="option" tabindex="0" aria-selected="${app.cur === d}" data-id="${d.id}">
         <span class="ic"><svg class="i"><use href="#${isVideo ? 'i-film' : 'i-note'}"/></svg></span>
@@ -178,6 +179,13 @@
         renderList();
         if (!audio) {
           await app.ff.unmount(mount.dir);
+          // video without audio: opened anyway, the picture strip fills the view (time axis in virtual 48 kHz samples)
+          const vs = streams.find(s => s.codec_type === 'video' && !(s.disposition && s.disposition.attached_pic));
+          const vDur = vs && (+vs.duration || (doc.probe.format && +doc.probe.format.duration) || 0);
+          if (vs && vDur > 0) {
+            doc.noAudio = true; doc.sr = 48000; doc.length = Math.round(vDur * doc.sr); doc.channels = []; doc.chNames = [];
+            doc.status = 'bereit'; doc.progress = 1; finish(doc); return;
+          }
           if (!streams.length) throw new Error(t('Keine lesbaren Streams (Format nicht erkannt oder Datei defekt)'));
           doc.status = 'bereit'; doc.progress = 1; finish(doc); return;
         }
@@ -288,7 +296,7 @@
       }
     } else if (app.tab === 'spec') {
       pane.innerHTML = P.specHtml(d);
-      if (d && d.channels) {
+      if (d && d.channels && !d.noAudio) {
         const S = P.specState;
         const bind = (id, key, num) => { const e = $(id); if (e) e.onchange = () => { S[key] = num ? +e.value : e.value; if (key === 'ch' && e.value !== 'all') S.ch = +e.value; updateSpecPane(); }; };
         bind('spSrc', 'src'); bind('spCh', 'ch'); bind('spSize', 'size', true); bind('spWin', 'window'); bind('spMode', 'mode'); bind('spScale', 'scale'); bind('spFloor', 'floor', true);
@@ -308,7 +316,7 @@
 
   let specT = 0;
   function updateSpecPane() {
-    const d = app.cur; if (!d || !d.channels || app.tab !== 'spec') return;
+    const d = app.cur; if (!d || !d.channels || d.noAudio || app.tab !== 'spec') return;
     clearTimeout(specT);
     specT = setTimeout(() => {
       app.specData = P.computeSpec(d, app.display);
@@ -398,7 +406,7 @@
   function updateLcd() {
     const d = app.cur, sr = d && d.sr;
     $('lcdRate').textContent = sr ? U.hz(sr) : '– kHz';
-    $('lcdCh').textContent = d && d.channels ? (d.channels.length === 1 ? 'mono' : d.channels.length === 2 ? 'stereo' : t('{n} Kanäle', { n: d.channels.length })) : '–';
+    $('lcdCh').textContent = d && d.noAudio ? t('nur Bild') : d && d.channels ? (d.channels.length === 1 ? 'mono' : d.channels.length === 2 ? 'stereo' : t('{n} Kanäle', { n: d.channels.length })) : '–';
     const s = app.display.playhead != null ? app.display.playhead : app.display.cursor;
     $('lcdTime').textContent = sr ? U.time(s / sr, app.settings.timeFmt, sr) : U.time(0, app.settings.timeFmt, 48000);
   }
@@ -577,6 +585,8 @@
     $('bColR').onclick = () => { S.foldR = true; save(); applyFold(); };
     $('sideHandle').onclick = (e) => { const v = e.target.closest('.vt'); if (v) { app.tab = S.tab = v.dataset.tab; } S.foldR = false; save(); applyFold(); renderPane(); };
     app.onLangFold = () => renderHandle();
+    D.waveShare = S.rowWave; D.filmH = S.rowFilm;
+    app.onRowsChanged = () => { S.rowWave = D.waveShare; S.rowFilm = D.filmH; save(); };
     applyFold();
     // folded file list: full name and details next to the symbol under the mouse
     const tip = document.createElement('div'); tip.className = 'ftip'; tip.hidden = true; document.body.appendChild(tip);
