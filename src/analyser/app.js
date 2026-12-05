@@ -112,10 +112,11 @@
   }
   function chChanged() { const D = app.display; D.specCache.clear(); D.invalidate(); renderChMenu(); }
   function docView(d) {
-    if (!d.hidden) { d.hidden = new Set(['luma', 'frames']); } // brightness line and frames lane start switched off
+    // brightness line and frames lane start switched off; with a sound track the picture lane too ("Spuren" switches it on)
+    if (!d.hidden) { d.hidden = new Set(d.noAudio ? ['luma', 'frames'] : ['film', 'luma', 'frames']); }
     const film = AA.Film.forDoc(d);
     if (film) {
-      film.onUpdate = () => { if (app.cur === d) { app.display.invalidate('main'); if (app.tab === 'pic' && !pic.img) updatePic(); } };
+      film.onUpdate = () => { if (app.cur === d) { app.display.invalidate('main'); if (app.tab === 'pic') { if (!pic.img) updatePic(); else picInfo(); } } };
       film.onInfo = () => { if (app.cur === d && app.tab === 'info') renderPane(); };
     }
     return { channels: d.channels, sr: d.sr, length: d.length, pyramid: d.pyramid, chNames: AA.shortNames(d.chNames, d.channels.length), hidden: d.hidden, store: d.specStore || (d.specStore = new Map()), film };
@@ -332,12 +333,18 @@
   /* picture tab: the frame at the cursor (or play line) in a larger size, measured with waveform monitor, vectorscope, histogram */
   const pic = { img: null, shown: null, timer: 0, busy: false, lastT: 0 };
   function picTime() { const v = app.display, d = app.cur; return (v.playhead != null ? v.playhead : v.cursor) / d.sr; }
+  function picInfo() {
+    const d = app.cur, info = $('picInfo'); if (!d || !d.film || !info) return;
+    const t0 = picTime(), fr = d.film.frameAt(t0); info.innerHTML = P.picInfoHtml(d, fr ? fr.t0 : t0);
+  }
   function updatePic(now) {
     const d = app.cur; if (!d || !d.film || app.tab !== 'pic') return;
     clearTimeout(pic.timer);
     const run = () => {
       const f = d.film, t0 = picTime(), fr = f.frameAt(t0), key = fr ? d.id + ':' + fr.t0 : null;
-      const info = $('picInfo'); if (info) info.innerHTML = P.picInfoHtml(d, fr ? fr.t0 : t0);
+      picInfo();
+      // frame number, type and size come from the packet list, which is read on demand (also when the frames lane is hidden)
+      if (!f.pk && !f.wantPk) { f.wantPk = true; f.pump(); }
       if (!fr) { pic.img = null; drawPic(); if (f.state !== 'error') { f.want = f.want || { t0: t0, t1: t0 + 1, detail: false }; f.pump(); } return; }
       if (pic.shown === key && pic.img && !pic.img.low) return;
       if (app.player.playing) {

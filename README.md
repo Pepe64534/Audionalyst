@@ -68,6 +68,7 @@ Gedacht für Testzwecke, deshalb liegt der Schwerpunkt auf **genauen Messwerten*
   Größen und Bitrate, Reiter **Bild** mit dem Bild am Cursor, Waveform-Monitor (Luma, RGB-Parade, Y'CbCr,
   −7 % bis 109 %), Vektorskop und Histogramm. Videos ohne Ton lassen sich ebenso öffnen und abspielen.
 - **Spuren:** Jede Tonspur, das Bild, die Helligkeitslinie und die Frames-Spur einzeln ein- und ausblendbar.
+  Bei Videos mit Ton ist die Bildleiste anfangs ausgeblendet, bei Videos ohne Ton sichtbar.
   Ist nur Bild sichtbar, verschwinden die Einstellungen für Wellenform und Spektrogramm.
 - **Gegenprüfung:** misst auf Knopfdruck ein zweites Mal mit ffmpeg (`ebur128`, `astats`) und zeigt die Abweichungen.
 - **Themes:** Automatisch, Hell, Dunkel, Studio, Gruvbox, Dracula, Hoher Kontrast, Testfile-Generator hell und dunkel (Farben der ursprünglichen testfile-generator.html).
