@@ -117,7 +117,7 @@ npm run build    # baut alles nach dist/
 
 Danach gibt es zwei Versionen:
 
-- **`dist/audionalyst-offline.html`**: eine einzige Datei (ca. 14 MB) mit allem drin, auch ffmpeg und den Schriften.
+- **`dist/audionalyst.html`**: eine einzige Datei (ca. 14 MB) mit allem drin, auch ffmpeg und den Schriften.
   Einfach doppelklicken, läuft ohne Internet und ohne Server. Der erste Start eines Werkzeugs dauert 1 bis 2 Sekunden,
   weil ffmpeg dabei entpackt wird.
 - **`dist/index.html`** plus Worker- und ffmpeg-Dateien: die normale Version für einen Webserver
