@@ -88,7 +88,8 @@ function aOnChange(which) {
     if (!cd.audioOnly) outs.push({ v: 'mkv', l: T('MKV mit Bild', 'MKV with picture') }, { v: 'm2ts', l: T('M2TS (Blu-ray) mit Bild', 'M2TS (Blu-ray) with picture') });
     fillSelect($('a_out'), outs, true);
   }
-  if (which === 'lay' && !cd.perCh) $('a_br').value = cd.def($('a_lay').value);
+  // lossy codecs: bitrate follows the channel count; bit depth (PCM, FLAC) stays as chosen
+  if (which === 'lay' && !cd.perCh && !cd.lossless) $('a_br').value = cd.def($('a_lay').value);
   chkBoxes($('a_chs'), LAYOUTS[$('a_lay').value].ch, 'ach', n => n !== 'LFE');
   aRefresh();
 }
