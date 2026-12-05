@@ -76,6 +76,7 @@
     if (!H.on && H.scale <= 0) { H.raf = 0; return; }
     const s = (now - H.t0) / 1000, q = (c) => H.el.querySelector(c);
     // shaken while dragged: angry until he was held still for a moment
+    if (H.drag && H.dst) calmOnTarget(H.dst, now); // also when he is held still over something
     const ex = H.drag && now < H.madUntil ? 'angry' : H.expr, talk = H.talk, mad = ex === 'angry';
     H.el.classList.toggle('mad', mad); H.bub.classList.toggle('mad', mad && H.bub.classList.contains('show'));
     // mouth: a sine wave that swings while Harald talks
@@ -498,7 +499,7 @@
     if (e.button || (from === 'harald' && H.el.hidden)) return; // also while he flies back into his button
     const st = { x0: e.clientX, y0: e.clientY, from, id: e.pointerId, moved: false, hit: null,
       sx: { ext: e.clientX, dir: 0 }, sy: { ext: e.clientY, dir: 0 }, rev: [] };
-    H.madUntil = 0;
+    H.madUntil = 0; H.dst = st;
     const move = (ev) => {
       if (ev.pointerId !== st.id) return;
       if (!st.moved) { if (Math.hypot(ev.clientX - st.x0, ev.clientY - st.y0) < 7) return; st.moved = true; begin(ev); }
@@ -506,10 +507,8 @@
       H.tx = ev.clientX; H.ty = ev.clientY - 52;
       shake(st, ev);
       const hit = explainAt(ev.clientX, ev.clientY); st.hit = hit;
-      // angry, but now calmly dragged onto something (at most one turn lately): he calms down at once
-      const now = performance.now();
-      if (hit && now < H.madUntil && st.rev.filter(t => now - t < 600).length < 2) H.madUntil = 0;
-      showSpot(hit && now >= H.madUntil ? rectOf(hit) : null); H.expr = hit ? 'wow' : 'idle';
+      calmOnTarget(st, performance.now());
+      showSpot(hit ? rectOf(hit) : null); H.expr = hit ? 'wow' : 'idle';
       H.look = { x: 0, y: 1 };
     };
     const up = (ev) => {
@@ -525,6 +524,12 @@
       explain(st.hit || { title: 'Hm …', text: 'Dazu weiß ich leider nichts. Zieh mich auf einen Knopf, eine Anzeige, eine Spur oder einen Messwert.', expr: 'think' });
     };
     addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+  }
+  // angry, but now over something and no longer shaken (no turn for a moment): he calms down at once
+  function calmOnTarget(st, now) {
+    if (!st.hit || now >= H.madUntil) return;
+    const last = st.rev.length ? st.rev[st.rev.length - 1] : 0;
+    if (now - last > 300 || st.rev.filter(t => now - t < 600).length < 2) H.madUntil = 0;
   }
   // shaking = the pointer turns back and forth quickly: 4 turns of at least 28 px within 1.2 s make him angry
   function shake(st, ev) {
