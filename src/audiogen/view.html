@@ -9,17 +9,26 @@
             <option value="sweep" data-t>Sweep (logarithmisch)</option>
             <option value="ident" data-t>Kanal-Ident (Ton läuft durch die Kanäle)</option>
             <option value="beeps" data-t>Ton-Folge (Sync-Beeps)</option>
+            <option value="burst" data-t>Bursts (Sinus, geformt oder Rauschen)</option>
             <option value="silence" data-t>Digitale Stille</option>
           </select></div>
-        <div data-for="sine beeps ident"><label for="a_freq" data-t>Frequenz (Hz)</label><input id="a_freq" type="number" min="10" max="40000" step="1" value="1000"></div>
+        <div data-for="burst"><label for="a_btype" data-t>Burst-Art</label><select id="a_btype"><option value="sine" data-t>Sinus-Burst (an/aus)</option><option value="shaped" data-t>Geformter Burst (Hann-Fenster)</option><option value="noise" data-t>Rausch-Burst</option></select></div>
+        <div data-for="sine beeps ident burst" data-bt="sine shaped"><label for="a_freq" data-t>Frequenz (Hz)</label><input id="a_freq" type="number" min="10" max="40000" step="1" value="1000"></div>
         <div data-for="sweep"><label for="a_f1" data-t>Startfrequenz (Hz)</label><input id="a_f1" type="number" min="10" max="40000" step="1" value="20"></div>
         <div data-for="sweep"><label for="a_f2" data-t>Endfrequenz (Hz)</label><input id="a_f2" type="number" min="10" max="40000" step="1" value="20000"></div>
-        <div data-for="noise"><label for="a_ntype" data-t>Rauschart</label><select id="a_ntype"><option value="pink" data-t>Rosa (−3 dB/Oktave)</option><option value="white" data-t>Weiß</option></select></div>
-        <div data-for="sine sweep beeps ident"><label for="a_lvl" data-t>Pegel (dBFS Spitze)</label><input id="a_lvl" type="number" min="-80" max="-0.5" step="0.5" value="-20"></div>
-        <div data-for="noise"><label for="a_rms" data-t>Pegel (dBFS RMS)</label><input id="a_rms" type="number" min="-60" max="-10" step="0.5" value="-20"></div>
+        <div data-for="noise burst" data-bt="noise"><label for="a_ntype" data-t>Rauschart</label><select id="a_ntype"><option value="pink" data-t>Rosa (−3 dB/Oktave)</option><option value="white" data-t>Weiß</option></select></div>
+        <div data-for="sine sweep beeps ident burst" data-bt="sine shaped"><label for="a_lvl" data-t>Pegel (dBFS Spitze)</label><input id="a_lvl" type="number" min="-80" max="-0.5" step="0.5" value="-20"></div>
+        <div data-for="noise burst" data-bt="noise"><label for="a_rms" data-t>Pegel (dBFS RMS)</label><input id="a_rms" type="number" min="-60" max="-10" step="0.5" value="-20"></div>
         <div data-for="noise"><label for="a_hp" data-t>Hochpass (Hz, 0 = aus)</label><input id="a_hp" type="number" min="0" max="20000" step="1" value="0"></div>
         <div data-for="noise"><label for="a_lp" data-t>Tiefpass (Hz, 0 = aus)</label><input id="a_lp" type="number" min="0" max="40000" step="1" value="0"></div>
         <div data-for="noise"><label for="a_corr" data-t>Kanäle</label><select id="a_corr"><option value="0" data-t>Unkorreliert (je Kanal eigenes Rauschen)</option><option value="1" data-t>Identisch (gleiches Rauschen)</option></select></div>
+        <div data-for="burst" data-bt="sine noise"><label for="a_bon" data-t>Burst-Dauer (ms)</label><input id="a_bon" type="number" min="1" max="10000" step="1" value="200"></div>
+        <div data-for="burst" data-bt="shaped"><label for="a_bcyc" data-t>Perioden pro Burst</label><input id="a_bcyc" type="number" min="1" max="1000" step="0.5" value="6.5"></div>
+        <div data-for="burst"><label for="a_boff" data-t>Pause (ms)</label><input id="a_boff" type="number" min="1" max="60000" step="1" value="800"></div>
+        <div data-for="burst" data-bt="sine noise"><label for="a_bbase" data-t>Grundpegel in der Pause (dB unter dem Burst, 0 = Stille)</label><input id="a_bbase" type="number" min="0" max="60" step="1" value="0"></div>
+        <div class="full hint" data-for="burst" data-bt="sine" data-t>Der Sinus läuft phasenstarr durch; Ein- und Ausschalten mit 0,5 ms Rampe (kein Knacken). Mit Grundpegel entsteht ein Pegelsprung, z. B. zum Prüfen von Kompressoren und Limitern.</div>
+        <div class="full hint" data-for="burst" data-bt="shaped" data-t>Sinus über die gewählte Zahl Perioden mit Hann-Fenster (z. B. 6,5 Perioden wie bei CEA-2010). Der Pegel ist die tatsächliche Spitze des Bursts.</div>
+        <div class="full hint" data-for="burst" data-bt="noise" data-t>Gleiches Rauschen auf allen gewählten Kanälen, Pegel als RMS während des Bursts, 2 ms Rampen.</div>
         <div data-for="beeps"><label for="a_int" data-t>Intervall (s)</label><input id="a_int" type="number" min="0.1" max="60" step="0.1" value="1"></div>
         <div data-for="beeps ident"><label for="a_blen" data-t>Tonlänge (ms)</label><input id="a_blen" type="number" min="5" max="5000" step="1" value="80"></div>
         <div class="full" data-for="beeps"><div class="chks"><label><input type="checkbox" id="a_fl"> <span data-t>Rauschteppich (Hintergrund)</span></label></div></div>

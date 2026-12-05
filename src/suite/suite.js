@@ -11,7 +11,7 @@
   const TOOLS = [
     { id: 'analyser', icon: 'i-wave', name: 'Audioanalysator', desc: 'Datei öffnen und genau messen: Wellenform, Spektrum, Lautheit, True Peak, Codec- und Container-Infos.', ready: true },
     { id: 'audio-generator', icon: 'i-sine', name: 'Audiogenerator', desc: 'Testtöne, Sweeps und Rauschen als Audiodatei erzeugen.', ready: true },
-    { id: 'video-generator', icon: 'i-film', name: 'Videogenerator', desc: 'Testbilder und Testvideos erzeugen.', ready: false },
+    { id: 'video-generator', icon: 'i-film', name: 'Videogenerator', desc: 'Testbilder und Testvideos erzeugen.', ready: true },
     { id: 'av-sync', icon: 'i-sync', name: 'A/V-Sync-Testgenerator', desc: 'Testvideos zum Messen des Versatzes zwischen Bild und Ton.', ready: true },
   ];
   // Small link tiles under the main tools.
@@ -28,7 +28,7 @@
   function tileHtml(x, small) {
     const tag = x.ready ? 'a' : 'div';
     return `<${tag} class="tool${small ? ' small' : ''}${x.ready ? '' : ' off'}"${x.ready ? ` href="#${x.id}"` : ' aria-disabled="true"'}>
-      ${small ? '' : `<span class="pv">${AA.previews.get(x.id)}</span>`}
+      ${small ? '' : `<span class="pv" data-id="${x.id}"></span>`}
       <span class="ti">${AA.logo.toolIcon(x.id, small ? 38 : 48)}</span>
       <span class="tt"><b>${AA.ui.esc(t(x.name))}</b><span>${AA.ui.esc(t(x.desc))}</span></span>
       ${x.ready ? '' : `<span class="badge">${AA.ui.esc(t('kommt später'))}</span>`}
@@ -37,6 +37,16 @@
   function renderHome() {
     $('homeTools').innerHTML = TOOLS.map(x => tileHtml(x, false)).join('');
     $('homeLinks').innerHTML = LINKS.map(x => tileHtml(x, true)).join('');
+    // redraw each picture at its real size (the tiles grow and shrink with the window)
+    if (!pvObs) pvObs = new ResizeObserver(es => es.forEach(e => drawPv(e.target)));
+    pvObs.disconnect();
+    $('homeTools').querySelectorAll('.pv').forEach(el => { drawPv(el); pvObs.observe(el); });
+  }
+  let pvObs = null;
+  function drawPv(el) {
+    const w = el.clientWidth, h = el.clientHeight;
+    if (!w || !h || (el.dataset.sz === w + 'x' + h && el.firstElementChild)) return;
+    el.dataset.sz = w + 'x' + h; el.innerHTML = AA.previews.get(el.dataset.id, w, h);
   }
 
   function fillSelects() {

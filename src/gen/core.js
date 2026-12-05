@@ -77,6 +77,35 @@ const CONTAINERS = {
 };
 const SONY_HINT = { get mp4() { return T('Hinweis: Sony-Blu-ray-Player spielen in MP4 laut Sony nur AAC-Ton.', 'Note: According to Sony, Sony Blu-ray players only play AAC audio in MP4.'); } };
 
+/* ------------------------------------------------------------------ Videocodecs (A/V-Sync und Videogenerator)
+   Nur Encoder, die im Browser (ffmpeg.wasm, ein Thread) zuverlässig laufen. H.265, VP9 und AV1 werden
+   ausgegraut angezeigt: libx265 und libvpx-vp9 hängen in diesem Kern, AV1 ist nicht enthalten. */
+const VCODECS = {
+  h264:   { label: 'H.264 (AVC)', name: 'h264', bits: [8, 10], chroma: ['420', '422', '444'], conts: ['mkv', 'mp4', 'mov', 'm2ts', 'avi'], lossless: false, hdr10: true },
+  prores: { get label() { return T('Apple ProRes (10 Bit)', 'Apple ProRes (10 bit)'); }, name: 'prores', bits: [10], chroma: ['422', '444'], conts: ['mov', 'mkv'], lossless: false },
+  ffv1:   { get label() { return T('FFV1 (verlustfrei)', 'FFV1 (lossless)'); }, name: 'ffv1', bits: [8, 10], chroma: ['420', '422', '444'], conts: ['mkv'], lossless: true },
+  mpeg2:  { label: 'MPEG-2', name: 'mpeg2video', bits: [8], chroma: ['420', '422'], conts: ['mkv', 'm2ts'], lossless: false },
+  hevc:   { off: true, get label() { return T('H.265 (HEVC) – im Browser nicht möglich', 'H.265 (HEVC) – not possible in the browser'); } },
+  vp9:    { off: true, get label() { return T('VP9 – im Browser nicht möglich', 'VP9 – not possible in the browser'); } },
+  av1:    { off: true, get label() { return T('AV1 – im Browser nicht möglich', 'AV1 – not possible in the browser'); } }
+};
+const VC_OFF_HINT = () => T('H.265, VP9 und AV1 lassen sich in dieser Browser-Version von FFmpeg nicht erzeugen (der Encoder bleibt hängen bzw. fehlt). Dafür bitte ein Desktop-Programm wie FFmpeg oder HandBrake verwenden.',
+  'H.265, VP9 and AV1 cannot be produced with this browser build of FFmpeg (the encoder hangs or is missing). Please use a desktop program such as FFmpeg or HandBrake for these.');
+const pixFmt = (bits, chroma) => `yuv${chroma}p${bits === 10 ? '10le' : ''}`;
+// Encoder-Argumente. o = { vc, bits, chroma, gop, ilace, q: 'av' | 'pattern', hdr: { md, cll } }
+function vEncArgs(o) {
+  const pix = pixFmt(o.bits, o.chroma), il = o.ilace ? ['-flags', '+ilme+ildct', '-field_order', 'tt'] : [];
+  if (o.vc === 'h264') {
+    if (o.q === 'av' && o.bits === 8 && o.chroma === '420' && !o.ilace) return ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-g', String(o.gop), '-pix_fmt', pix];   // wie bisher: Constrained Baseline
+    const xp = o.hdr ? [`mastering-display=${o.hdr.md}`, `cll=${o.hdr.cll}`] : [];
+    return ['-c:v', 'libx264', '-preset', o.q === 'av' ? 'ultrafast' : 'veryfast', '-crf', o.q === 'av' ? '16' : '8', '-g', String(o.gop), ...il, ...(xp.length ? ['-x264-params', xp.join(':')] : []), '-pix_fmt', pix];
+  }
+  if (o.vc === 'prores') return ['-c:v', 'prores_ks', '-profile:v', o.chroma === '444' ? '4' : '3', '-vendor', 'apl0', ...(o.ilace ? ['-flags', '+ildct', '-field_order', 'tt'] : []), '-pix_fmt', pix];
+  if (o.vc === 'ffv1') return ['-c:v', 'ffv1', '-level', '3', '-g', '1', '-slicecrc', '1', ...(o.ilace ? ['-field_order', 'tt'] : []), '-pix_fmt', pix];
+  if (o.vc === 'mpeg2') return ['-c:v', 'mpeg2video', '-q:v', '2', '-qmin', '1', '-intra_vlc', '1', '-dc', '10', '-g', String(Math.min(15, o.gop)), '-bf', '2', ...il, ...(o.ilace ? ['-top', '1'] : []), '-pix_fmt', pix];
+  throw new Error('codec ' + o.vc);
+}
+
 /* ------------------------------------------------------------------ Helfer UI */
 function fillSelect(sel, items, keep) {
   const old = keep ? sel.value : null;
@@ -300,7 +329,7 @@ const EXPECT_CODEC = (job) => {
 };
 
 
-const lastRep = { v: null, a: null, m: null }, lastStatus = { v: null, a: null, m: null };
+const lastRep = { v: null, a: null, m: null, g: null }, lastStatus = { v: null, a: null, m: null, g: null };
 function setStatus(pfx, fn) { lastStatus[pfx] = fn; $(pfx + '_status').textContent = fn ? fn() : ''; }
 async function runJob(job, pfx) {
   const prog = $(pfx + '_prog'), rep = $(pfx + '_report');
@@ -352,7 +381,7 @@ const vv = x => (typeof x === 'function' ? x() : x);
 function renderReport(pfx) {
   const rep = $(pfx + '_report'), R = lastRep[pfx];
   // empty placeholder box: only visible in the wide layout, where the report fills its own column
-  if (!R) { rep.innerHTML = `<div class="report rep-empty"><div class="rbody"><p>${esc(pfx === 'v' ? T('Hier erscheint der Prüfbericht, sobald ein Video erzeugt wurde.', 'The test report appears here once a video has been generated.') : pfx === 'a' ? T('Hier erscheint der Prüfbericht, sobald eine Datei erzeugt wurde.', 'The test report appears here once a file has been generated.') : T('Hier erscheint der Prüfbericht, sobald eine Datei geladen oder ausgewählt wurde.', 'The test report appears here once a file has been loaded or chosen.'))}</p></div></div>`; return; }
+  if (!R) { rep.innerHTML = `<div class="report rep-empty"><div class="rbody"><p>${esc(pfx === 'v' || pfx === 'g' ? T('Hier erscheint der Prüfbericht, sobald ein Video erzeugt wurde.', 'The test report appears here once a video has been generated.') : pfx === 'a' ? T('Hier erscheint der Prüfbericht, sobald eine Datei erzeugt wurde.', 'The test report appears here once a file has been generated.') : T('Hier erscheint der Prüfbericht, sobald eine Datei geladen oder ausgewählt wurde.', 'The test report appears here once a file has been loaded or chosen.'))}</p></div></div>`; return; }
   if (R.err) {
     rep.innerHTML = `<div class="report"><header class="bad">${esc(R.errHead ? R.errHead() : T('Fehler – es wurde keine gültige Datei erzeugt', 'Error – no valid file was produced'))}</header><div class="rbody"><table><tr><td class="st-bad">✗</td><td><pre style="white-space:pre-wrap;margin:0;font:inherit">${esc(R.err())}</pre></td></tr></table></div></div>`;
     return;
@@ -434,7 +463,9 @@ async function verify(job, prog, say) {
     if (!v) row(rows, 'bad', () => T('Videospur', 'Video track'), () => T('fehlt', 'missing'));
     else {
       const W = c.W, H = c.H, fps = job.kind === 'video' ? c.fps : 25;
-      row(rows, v.codec === 'h264' && v.w === W && v.h === H ? 'ok' : 'bad', () => 'Video', () => `H.264 ${v.profile}, ${v.w}×${v.h} (${SOLL()} ${W}×${H})`);
+      const vk = job.vk || { vc: 'h264', bits: 8, chroma: '420', short: 'H.264' }, expV = VCODECS[vk.vc].name, expPix = pixFmt(vk.bits, vk.chroma);
+      row(rows, v.codec === expV && v.w === W && v.h === H ? 'ok' : 'bad', () => 'Video', () => `${v.codec === expV ? vk.short : v.codec} ${v.profile}, ${v.w}×${v.h} (${SOLL()} ${vk.short}, ${W}×${H})`);
+      if (job.kind === 'video') row(rows, v.pix === expPix ? 'ok' : 'bad', () => T('Pixelformat', 'Pixel format'), () => `${v.pix} (${SOLL()} ${expPix})`);
       row(rows, Math.abs(v.fps - fps) < 0.01 ? 'ok' : 'bad', () => T('Bildrate', 'Frame rate'), () => `${nf(v.fps, 3)} fps (${SOLL()} ${nf(fps, 3)})`);
       row(rows, v.range === 'tv' ? 'ok' : 'bad', () => T('Farbbereich', 'Colour range'), () => `${v.range || T('unbekannt', 'unknown')} (${SOLL()} tv/limited, BT.709)`);
     }
@@ -449,7 +480,7 @@ async function verify(job, prog, say) {
 async function verifyVideo(job, rows, prog, say, tolL) {
   const c = job.c, SR = job.SR, C = job.C;
   say(() => T('Prüfe: decodiere Bild …', 'Checking: decoding picture …'));
-  const r = await Engine.exec(['-hide_banner', '-copyts', '-i', job.out, '-map', '0:v:0', '-vf', 'scale=16:16,showinfo', '-f', 'null', '-']);
+  const r = await Engine.exec(['-hide_banner', '-copyts', '-i', job.out, '-map', '0:v:0', '-vf', 'scale=16:16,format=yuv420p,showinfo', '-f', 'null', '-']);
   const frames = [];
   for (const l of r.log.split('\n')) { const m = l.match(/n:\s*(\d+)\s+pts:\s*(-?\d+)\s+pts_time:([-\d.e]+).*?mean:\[(\d+)/); if (m) frames.push({ t: parseFloat(m[3]), y: +m[4] }); }
   prog(0.5);
@@ -549,7 +580,7 @@ function silentCheck(rows, x, C, n, L, act, lossless, codec) {
 const verifyAudio = (...a) => AA.gen.verifyAudio(...a);
 const verifyPic = (...a) => AA.gen.verifyPic(...a);
 
-AA.gen = { $, T, nf, st, Engine, OK_BROWSERS, dBv, fdB, esc, MAX_RAW, LAYOUTS, CH_LONG, chName, kb, BITS, CODECS, CONTAINERS, SONY_HINT,
+AA.gen = { VCODECS, VC_OFF_HINT, pixFmt, vEncArgs, $, T, nf, st, Engine, OK_BROWSERS, dBv, fdB, esc, MAX_RAW, LAYOUTS, CH_LONG, chName, kb, BITS, CODECS, CONTAINERS, SONY_HINT,
   fillSelect, chkBoxes, activeCh, num, renderMsgs, fft, estFreq, rng, gauss, biquad, runBiquad, BW4, burstSample, addBurst, advance,
   flCfg, flUI, FL_FADE, flChans, flName, flTag, flValidate, flChannel, flAdd, flVerify, parseInfo, M2TS24, PCM_ENC, EXPECT_CODEC,
   lastRep, lastStatus, setStatus, runJob, vv, renderReport, row, SOLL, onsetNear, toneAmp, peakIn, decodeAudio, verify, verifyVideo, silentCheck };

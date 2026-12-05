@@ -110,6 +110,19 @@ a.tool:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .tool.off .pv{filter:saturate(.75)}
 .tool.off .ti{filter:saturate(.6);opacity:.85}
 .tool .badge{white-space:nowrap;position:absolute;top:142px;right:12px;font-size:11.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--ink2);background:var(--panel2)}
+/* wide screens: the start page fills the window; the big tiles grow and shrink with the height (pictures are redrawn
+   at their real size). Very low windows keep a minimum picture height and scroll. */
+@media (min-width:701px){
+  .home{display:flex}
+  .homeIn{flex:1;display:flex;flex-direction:column;box-sizing:border-box;width:100%;min-height:min-content;max-width:clamp(980px,125vh,1500px);padding:clamp(18px,4vh,48px) 24px clamp(14px,3vh,40px)}
+  .homeIn h1{font-size:clamp(30px,4.4vh,44px)}
+  .homeIn .lead{margin-bottom:clamp(12px,2.6vh,28px)}
+  #homeTools{flex:1;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+  #homeTools .tool{grid-template-rows:minmax(86px,1fr) auto}
+  #homeTools .tool .pv{height:auto;align-self:stretch;position:relative}
+  #homeTools .tool .pv svg{position:absolute;inset:0}
+  #homeTools .tool .badge{top:auto;bottom:16px}
+}
 .tool.small{display:flex;min-height:0;padding:12px 14px;align-items:center}
 .tool.small .ti{width:38px;height:38px}
 

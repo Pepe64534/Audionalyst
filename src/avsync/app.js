@@ -5,14 +5,31 @@
 'use strict';
 const G = AA.gen;
 const { $, T, nf, st, Engine, OK_BROWSERS, esc, MAX_RAW, LAYOUTS, CODECS, CONTAINERS, SONY_HINT, chName, fillSelect, chkBoxes, activeCh, num, renderMsgs,
-  addBurst, advance, flCfg, flUI, flChans, flName, flTag, flValidate, flAdd, M2TS24, PCM_ENC, lastRep, lastStatus, setStatus, runJob, renderReport } = G;
+  addBurst, advance, flCfg, flUI, flChans, flName, flTag, flValidate, flAdd, M2TS24, PCM_ENC, lastRep, lastStatus, setStatus, runJob, renderReport, VCODECS, VC_OFF_HINT, pixFmt, vEncArgs } = G;
+
+/* Video codec of the A/V test. Default stays H.264 8 bit (Constrained Baseline, as before); the others are options. */
+const AV_VC = {
+  h264:    { vc: 'h264', bits: 8, chroma: '420', get label() { return T('H.264 8 Bit – Constrained Baseline (Standard)', 'H.264 8 bit – Constrained Baseline (default)'); }, short: 'H.264' },
+  h264_10: { vc: 'h264', bits: 10, chroma: '420', get label() { return T('H.264 10 Bit – High 10', 'H.264 10 bit – High 10'); }, short: 'H.264 10-bit', tag: 'h264-10bit' },
+  prores:  { vc: 'prores', bits: 10, chroma: '422', get label() { return T('Apple ProRes 422 HQ (10 Bit)', 'Apple ProRes 422 HQ (10 bit)'); }, short: 'ProRes 422 HQ', tag: 'prores' },
+  mpeg2:   { vc: 'mpeg2', bits: 8, chroma: '420', label: 'MPEG-2 (8 Bit, 4:2:0)', short: 'MPEG-2', tag: 'mpeg2' },
+  ffv1:    { vc: 'ffv1', bits: 8, chroma: '420', get label() { return T('FFV1 (verlustfrei, 8 Bit)', 'FFV1 (lossless, 8 bit)'); }, short: 'FFV1', tag: 'ffv1' }
+};
+const AV_VC_BY_CONT = { mkv: ['h264', 'h264_10', 'prores', 'mpeg2', 'ffv1'], mp4: ['h264', 'h264_10'], mov: ['h264', 'h264_10', 'prores'], m2ts: ['h264', 'mpeg2'], avi: ['h264'] };   // MPEG-2 in AVI: B-frames shift the picture by one frame (AVI has no time stamps)
+function fillVc() {
+  const sel = $('v_vc'), old = sel.value || 'h264', list = AV_VC_BY_CONT[$('v_cont').value];
+  sel.innerHTML = list.map(k => `<option value="${k}">${esc(AV_VC[k].label)}</option>`).join('')
+    + ['hevc', 'vp9', 'av1'].map(k => `<option value="${k}" disabled>${esc(VCODECS[k].label)}</option>`).join('');
+  sel.value = list.includes(old) ? old : 'h264';
+  sel.title = VC_OFF_HINT();
+}
 
 /* ------------------------------------------------------------------ VIDEO */
 function vCfg() {
   const [W, H] = $('v_res').value.split('x').map(Number);
   const [fn, fd] = $('v_fps').value.split('/').map(Number);
   return {
-    cont: $('v_cont').value, codec: $('v_codec').value, br: $('v_br').value, lay: $('v_lay').value,
+    cont: $('v_cont').value, vcodec: $('v_vc').value || 'h264', codec: $('v_codec').value, br: $('v_br').value, lay: $('v_lay').value,
     act: activeCh($('v_chs')), W, H, fn, fd, fps: fn / fd,
     dur: num('v_dur'), intv: num('v_int'), flen: Math.round(num('v_flen')), freq: num('v_freq'), lvl: num('v_lvl'), off: num('v_off'),
     cnt: $('v_cnt').checked, slate: $('v_slate').checked, SR: Number($('v_sr').value) || 48000, fl: flCfg('v')
@@ -32,7 +49,7 @@ function slateLines(c) {
   const ms = (Math.round(c.flen * 1000 * c.fd / c.fn * 10) / 10).toFixed(1);
   return [
     'A/V SYNC TEST',
-    `${c.W}x${c.H} · ${fpsL} fps · H.264`,
+    `${c.W}x${c.H} · ${fpsL} fps · ${AV_VC[c.vcodec].short}`,
     `${aud} · ${L.label} · ${c.SR / 1000} kHz`,
     `${c.cont.toUpperCase()} · tone on ${c.act.map(i => L.ch[i]).join(' ')}`,
     `Flash: ${c.flen} fr (${ms} ms) / ${c.intv} s`,
@@ -83,6 +100,7 @@ function vRates(codec, cont) {
 const kHzL = r => nf(r / 1000, r % 1000 ? 1 : 0) + ' kHz';
 function vOnChange(which) {
   const cont = $('v_cont').value;
+  if (which === 'cont' || which === 'init') fillVc();
   if (which === 'cont' || which === 'init') fillSelect($('v_codec'), CONTAINERS[cont].codecs.map(k => ({ v: k, l: CODECS[k].label })), true);
   const cd = CODECS[$('v_codec').value];
   const lays = ['stereo', '5.1', '7.1'].filter(l => cd.lays.includes(l));
@@ -189,7 +207,8 @@ function vBuild(c) {
   advance(buf, C, cd.D);
   const fpsTxt = (Math.round(c.fps * 1000) / 1000).toString().replace('.', '_');
   const brTxt = c.codec === 'pcm' ? `${c.br}bit` : c.codec === 'truehd' ? '' : `${cd.perCh ? c.br * C : c.br}k`;
-  const name = `avsync_${c.H}p${fpsTxt}_flash${c.flen}fr_${c.freq}Hz_${c.codec}${brTxt ? '-' + brTxt : ''}_${c.SR / 1000}k_${c.lay}${c.off ? `_off${c.off}ms` : ''}${flTag(c.fl)}.${c.cont}`;
+  const vk = AV_VC[c.vcodec];
+  const name = `avsync_${c.H}p${fpsTxt}${vk.tag ? '_' + vk.tag : ''}_flash${c.flen}fr_${c.freq}Hz_${c.codec}${brTxt ? '-' + brTxt : ''}_${c.SR / 1000}k_${c.lay}${c.off ? `_off${c.off}ms` : ''}${flTag(c.fl)}.${c.cont}`;
   const out = 'out.' + c.cont;
   const rawIn = ['-f', 'f32le', '-ar', String(SR), '-ch_layout', L.ff, '-i', 'in.raw'];
   const steps = [];
@@ -218,14 +237,14 @@ function vBuild(c) {
     });
   }
   if (c.cnt) vf += `,drawtext=fontfile=/f.ttf:text='Frame %{frame_num}  %{pts\\:hms}':fontcolor=0x808080:fontsize=${fs}:x=${fs}:y=h-${2 * fs}`;
-  vf += ',format=yuv420p';
+  vf += ',format=' + pixFmt(vk.bits, vk.chroma);
   const gop = Math.round(c.fps);
   steps.push({ label: T('Video kodieren und zusammenführen', 'Encoding video and muxing'), w: 6, args: ['-hide_banner', '-y', '-f', 'lavfi', '-i', `color=c=black:s=${c.W}x${c.H}:r=${c.fn}/${c.fd}`, ...aIn,
     '-map', '0:v:0', '-map', '1:a:0', '-vf', vf,
-    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-g', String(gop), '-pix_fmt', 'yuv420p',
+    ...vEncArgs({ vc: vk.vc, bits: vk.bits, chroma: vk.chroma, gop, q: 'av' }),
     '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', ...aCodec, '-disposition:v:0', 'default', '-disposition:a:0', 'default', 
     ...(c.cont === 'm2ts' ? ['-f', 'mpegts', '-mpegts_m2ts_mode', '1'] : ['mp4', 'mov'].includes(c.cont) ? ['-movflags', '+faststart'] : []), out] });
-  return { kind: 'video', c, cd, L, C, SR, N, S, ev, sk, bLen, A, offS, nS, buf, name, out, steps, files, inputs: c.cnt || S ? ['font'] : [], flStart, flEnd, flClip };
+  return { kind: 'video', vk, c, cd, L, C, SR, N, S, ev, sk, bLen, A, offS, nS, buf, name, out, steps, files, inputs: c.cnt || S ? ['font'] : [], flStart, flEnd, flClip };
 }
 
 
@@ -296,6 +315,7 @@ function engineState() {
   s.innerHTML = sysMsg ? sysMsg() : esc(T('Encoder: ', 'Encoder: ')) + '<b>ffmpeg ' + esc(st.version || '') + '</b>' + esc(T(' (lokal, WebAssembly)', ' (local, WebAssembly)'));
 }
 function relabel() {
+  fillVc();
   fillSelect($('v_codec'), CONTAINERS[$('v_cont').value].codecs.map(k => ({ v: k, l: CODECS[k].label })), true);
   { const cd = CODECS[$('v_codec').value]; const keep = $('v_br').value; fillSelect($('v_br'), cd.opts, true); $('v_br').value = keep; }
   { const keep = $('v_sr').value; fillSelect($('v_sr'), vRates($('v_codec').value, $('v_cont').value).map(r => ({ v: String(r), l: kHzL(r) })), true); $('v_sr').value = keep; }

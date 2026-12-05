@@ -15,6 +15,7 @@ function aCfg() {
     sig: $('a_sig').value, freq: num('a_freq'), f1: num('a_f1'), f2: num('a_f2'), ntype: $('a_ntype').value,
     lvl: num('a_lvl'), rms: num('a_rms'), hp: num('a_hp'), lp: num('a_lp'), corr: $('a_corr').value === '1',
     intv: num('a_int'), blen: num('a_blen'), gap: num('a_gap'), dur: num('a_dur'), pre: num('a_pre'),
+    btype: $('a_btype').value, bon: num('a_bon'), bcyc: num('a_bcyc'), boff: num('a_boff'), bbase: num('a_bbase'),
     codec: $('a_codec').value, br: $('a_br').value, SR: Number($('a_sr').value), lay: $('a_lay').value,
     act: activeCh($('a_chs')), out: $('a_out').value, fl: flCfg('a'),
     pic: $('a_pic').value, W: Number($('a_res').value.split('x')[0]), H: Number($('a_res').value.split('x')[1])
@@ -28,8 +29,9 @@ function aValidate(c) {
   chk(c.pre >= 0.1 && c.pre <= 10, T('Stille am Anfang: 0,1 bis 10 s.', 'Leading silence: 0.1 to 10 s.'));
   chk(c.pre < c.dur, T('Die Stille am Anfang muss kürzer als die Gesamtlänge sein.', 'The leading silence must be shorter than the total length.'));
   if (c.sig !== 'silence') chk(c.act.length > 0, T('Mindestens einen Kanal auswählen.', 'Select at least one channel.'));
-  if (['sine', 'beeps', 'ident'].includes(c.sig)) chk(c.freq >= 10 && c.freq < nyq * 0.95, T(`Frequenz: 10 Hz bis ${nf(nyq * 0.95, 0)} Hz (bei ${nf(c.SR / 1000, c.SR % 1000 ? 1 : 0)} kHz Abtastrate).`, `Frequency: 10 Hz to ${nf(nyq * 0.95, 0)} Hz (at ${nf(c.SR / 1000, c.SR % 1000 ? 1 : 0)} kHz sample rate).`));
-  if (['sine', 'sweep', 'beeps', 'ident'].includes(c.sig)) chk(c.lvl >= -80 && c.lvl <= -0.5, T('Pegel: −80 bis −0,5 dBFS.', 'Level: −80 to −0.5 dBFS.'));
+  const bSine = c.sig === 'burst' && c.btype !== 'noise';
+  if (['sine', 'beeps', 'ident'].includes(c.sig) || bSine) chk(c.freq >= 10 && c.freq < nyq * 0.95, T(`Frequenz: 10 Hz bis ${nf(nyq * 0.95, 0)} Hz (bei ${nf(c.SR / 1000, c.SR % 1000 ? 1 : 0)} kHz Abtastrate).`, `Frequency: 10 Hz to ${nf(nyq * 0.95, 0)} Hz (at ${nf(c.SR / 1000, c.SR % 1000 ? 1 : 0)} kHz sample rate).`));
+  if (['sine', 'sweep', 'beeps', 'ident'].includes(c.sig) || bSine) chk(c.lvl >= -80 && c.lvl <= -0.5, T('Pegel: −80 bis −0,5 dBFS.', 'Level: −80 to −0.5 dBFS.'));
   if (c.sig === 'sweep') { chk(c.f1 >= 10 && c.f2 >= 10 && c.f1 < nyq * 0.95 && c.f2 < nyq * 0.95, T(`Sweep-Frequenzen: 10 Hz bis ${nf(nyq * 0.95, 0)} Hz.`, `Sweep frequencies: 10 Hz to ${nf(nyq * 0.95, 0)} Hz.`)); chk(c.f2 / c.f1 >= 1.1 || c.f1 / c.f2 >= 1.1, T('Start- und Endfrequenz müssen sich mindestens um 10 % unterscheiden.', 'Start and end frequency must differ by at least 10 %.')); chk(c.dur - c.pre >= 1, T('Sweep braucht mindestens 1 s.', 'A sweep needs at least 1 s.')); }
   if (c.sig === 'noise') {
     chk(c.rms >= -60 && c.rms <= -10, T('Rauschpegel: −60 bis −10 dBFS RMS (Spitzen liegen ca. 12–14 dB höher).', 'Noise level: −60 to −10 dBFS RMS (peaks are approx. 12–14 dB higher).'));
@@ -40,9 +42,19 @@ function aValidate(c) {
   }
   if (c.sig === 'beeps') { chk(c.intv >= 0.1 && c.intv <= 60, T('Intervall: 0,1 bis 60 s.', 'Interval: 0.1 to 60 s.')); chk(c.blen >= 5 && c.blen / 1000 < c.intv / 2, T('Tonlänge: ab 5 ms und kürzer als das halbe Intervall.', 'Tone length: at least 5 ms and shorter than half the interval.')); }
   if (c.sig === 'ident') { chk(c.blen >= 20 && c.blen <= 5000, T('Tonlänge: 20 bis 5000 ms.', 'Tone length: 20 to 5000 ms.')); chk(c.gap >= 50, T('Pause: mindestens 50 ms.', 'Gap: at least 50 ms.')); chk(c.pre + (c.blen + c.gap) / 1000 * Math.max(1, c.act.length) <= c.dur, T('Länge reicht nicht für einen Durchlauf über alle gewählten Kanäle.', 'Length is not enough for one pass over all selected channels.')); }
+  if (c.sig === 'burst') {
+    if (c.btype === 'noise') chk(c.rms >= -60 && c.rms <= -10, T('Rauschpegel: −60 bis −10 dBFS RMS (Spitzen liegen ca. 12–14 dB höher).', 'Noise level: −60 to −10 dBFS RMS (peaks are approx. 12–14 dB higher).'));
+    if (c.btype === 'shaped') chk(c.bcyc >= 1 && c.bcyc <= 1000 && Math.round(c.bcyc * 2) === c.bcyc * 2, T('Perioden pro Burst: 1 bis 1000, in halben Schritten.', 'Cycles per burst: 1 to 1000, in half steps.'));
+    else chk(c.bon >= (c.btype === 'noise' ? 10 : 2) && c.bon <= 10000, T(`Burst-Dauer: ${c.btype === 'noise' ? 10 : 2} bis 10000 ms.`, `Burst duration: ${c.btype === 'noise' ? 10 : 2} to 10000 ms.`));
+    chk(c.boff >= 1 && c.boff <= 60000, T('Pause: 1 bis 60000 ms.', 'Pause: 1 to 60000 ms.'));
+    if (c.btype !== 'shaped') chk(c.bbase === 0 || (c.bbase >= 1 && c.bbase <= 60), T('Grundpegel: 0 (Stille) oder 1 bis 60 dB unter dem Burst.', 'Base level: 0 (silence) or 1 to 60 dB below the burst.'));
+    const onS = c.btype === 'shaped' ? c.bcyc / c.freq : c.bon / 1000;
+    if (Number.isFinite(onS) && Number.isFinite(c.boff)) chk(c.pre + onS <= c.dur, T('Die Länge reicht nicht für einen Burst.', 'The length is not enough for one burst.'));
+    if (c.btype === 'noise' && c.boff < 20 && !c.bbase) warns.push(T('Sehr kurze Pause: Zählen und Pegel der Bursts lassen sich nur grob prüfen.', 'Very short pause: counting and levels of the bursts can only be checked roughly.'));
+  }
   const lfe = c.act.some(i => L.ch[i] === 'LFE');
   if (lfe && cd.lfeMax && c.sig !== 'silence') {
-    if (['noise', 'sweep'].includes(c.sig)) errs.push(T(`Der LFE-Kanal überträgt bei ${cd.label.split(' –')[0]} nur bis ${cd.lfeMax} Hz. Rauschen/Sweep auf LFE wäre hier nicht prüfbar. LFE abwählen oder verlustfreies Format nehmen.`, `With ${cd.label.split(' –')[0]} the LFE channel only carries up to ${cd.lfeMax} Hz. Noise/sweep on LFE could not be verified. Deselect LFE or use a lossless format.`));
+    if (['noise', 'sweep'].includes(c.sig) || (c.sig === 'burst' && c.btype === 'noise')) errs.push(T(`Der LFE-Kanal überträgt bei ${cd.label.split(' –')[0]} nur bis ${cd.lfeMax} Hz. Rauschen/Sweep auf LFE wäre hier nicht prüfbar. LFE abwählen oder verlustfreies Format nehmen.`, `With ${cd.label.split(' –')[0]} the LFE channel only carries up to ${cd.lfeMax} Hz. Noise/sweep on LFE could not be verified. Deselect LFE or use a lossless format.`));
     else if (c.freq > cd.lfeMax) errs.push(T(`Der LFE-Kanal überträgt bei ${cd.label.split(' –')[0]} nur bis ${cd.lfeMax} Hz. Bei ${c.freq} Hz käme dort kein Ton an.`, `With ${cd.label.split(' –')[0]} the LFE channel only carries up to ${cd.lfeMax} Hz. At ${c.freq} Hz no tone would arrive there.`));
   }
   if (c.out === 'm2ts') {
@@ -63,7 +75,8 @@ function aValidate(c) {
 }
 function aOnChange(which) {
   const sig = $('a_sig').value;
-  document.querySelectorAll('#fa [data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(sig); });
+  const bt = $('a_btype').value;
+  document.querySelectorAll('#fa [data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(sig) || (sig === 'burst' && el.dataset.bt && !el.dataset.bt.split(' ').includes(bt)); });
   if (which === 'init') fillSelect($('a_codec'), Object.entries(CODECS).map(([k, v]) => ({ v: k, l: v.label })), false);
   const cd = CODECS[$('a_codec').value];
   if (['init', 'codec'].includes(which)) {
@@ -110,6 +123,9 @@ function aDraw(c) {
         else if (c.sig === 'noise') v = Math.max(-1, Math.min(1, gauss(r) * 0.35));
         else if (c.sig === 'sweep') v = Math.sin(2 * Math.PI * 4 * (Math.exp(t * 3) - 1));
         else if (c.sig === 'beeps') v = (t * 6 % 1) < 0.15 ? Math.sin(t * 2 * Math.PI * 300) : 0;
+        else if (c.sig === 'burst') { const ph = t * 5 % 1, on = 0.35, base = c.btype !== 'shaped' && c.bbase > 0 ? Math.pow(10, -c.bbase / 20) : 0;
+          if (c.btype === 'shaped') v = ph < on ? (0.5 - 0.5 * Math.cos(2 * Math.PI * ph / on)) * Math.sin(2 * Math.PI * ph / on * 6.5) : 0;
+          else { const e = ph < on ? 1 : base; v = c.btype === 'noise' ? e * Math.max(-1, Math.min(1, gauss(r) * 0.35)) : e * Math.sin(t * 2 * Math.PI * 300); } }
         else if (c.sig === 'ident') { const slot = Math.floor(t * Math.max(1, c.act.length) * 1.0); v = c.act[slot % c.act.length] === ch && (t * c.act.length % 1) < 0.5 ? Math.sin(t * 2 * Math.PI * 300) : 0; }
         p += ` L${x.toFixed(1)},${(y - v * a).toFixed(1)}`;
       }
@@ -117,7 +133,7 @@ function aDraw(c) {
     s += `<path d="${p}" class="wv${on ? '' : ' off'}"/>`;
   }
   svg.innerHTML = s;
-  const names = { sine: T('Sinus', 'Sine'), noise: T('Rauschen', 'Noise'), sweep: 'Sweep', ident: T('Kanal-Ident', 'Channel ident'), beeps: T('Ton-Folge', 'Beep sequence'), silence: T('Stille', 'Silence') };
+  const names = { sine: T('Sinus', 'Sine'), noise: T('Rauschen', 'Noise'), sweep: 'Sweep', ident: T('Kanal-Ident', 'Channel ident'), beeps: T('Ton-Folge', 'Beep sequence'), burst: { sine: T('Sinus-Burst', 'Sine burst'), shaped: T('Geformter Burst', 'Shaped burst'), noise: T('Rausch-Burst', 'Noise burst') }[c.btype], silence: T('Stille', 'Silence') };
   $('a_sum').textContent = `${names[c.sig]} · ${CODECS[c.codec].label.split(' –')[0]} · ${nf(c.SR / 1000, c.SR % 1000 ? 1 : 0)} kHz · ${L.label} · ${c.dur} s` + (c.fl.on ? T(` · Hintergrund: ${flName(c.fl)} ${nf(c.fl.lvl, 1)} dBFS RMS`, ` · background: ${flName(c.fl)} ${nf(c.fl.lvl, 1)} dBFS RMS`) : '');
 }
 
@@ -129,10 +145,12 @@ function aCardLines(c) {
   const aud = { pcm: `PCM ${c.br}-bit`, flac: `FLAC ${c.br}-bit`, aac: `AAC ${c.br * C} kbps`, ac3: `AC-3 ${c.br} kbps`, eac3: `E-AC-3 ${c.br} kbps`, dts: `DTS ${c.br} kbps`, truehd: 'TrueHD', mp3: `MP3 ${c.br} kbps` }[c.codec] || cd.enc;
   const sig = { sine: `Sine ${c.freq} Hz · ${c.lvl} dBFS`, noise: `${c.ntype === 'pink' ? 'Pink' : 'White'} noise · ${c.rms} dBFS RMS`,
     sweep: `Log sweep ${c.f1}-${c.f2} Hz · ${c.lvl} dBFS`, ident: `Channel ident ${c.freq} Hz · ${c.lvl} dBFS`,
-    beeps: `Beeps ${c.freq} Hz · ${c.blen} ms / ${c.intv} s`, silence: 'Digital silence' }[c.sig];
+    beeps: `Beeps ${c.freq} Hz · ${c.blen} ms / ${c.intv} s`, silence: 'Digital silence',
+    burst: c.btype === 'shaped' ? `Hann burst ${c.freq} Hz · ${c.bcyc} cycles · ${c.lvl} dBFS` : c.btype === 'noise' ? `${c.ntype === 'pink' ? 'Pink' : 'White'} noise burst · ${c.rms} dBFS RMS` : `Sine burst ${c.freq} Hz · ${c.lvl} dBFS` }[c.sig];
   const lines = ['AUDIO TEST', sig];
   if (c.sig === 'noise') lines.push(`${c.hp ? 'HP ' + c.hp + ' Hz' : 'no HP'} · ${c.lp ? 'LP ' + c.lp + ' Hz' : 'no LP'} · ${c.corr ? 'identical' : 'uncorrelated'}`);
   if (c.sig === 'beeps') lines.push(`Level ${c.lvl} dBFS`);
+  if (c.sig === 'burst') lines.push(`${c.btype === 'shaped' ? '' : c.bon + ' ms on · '}${c.boff} ms off${c.btype !== 'shaped' && c.bbase ? ` · base -${c.bbase} dB` : ''}`);
   if (c.sig === 'beeps' && c.fl.on) lines.push(`Floor: ${c.fl.type === 'sine' ? 'sine ' + c.fl.f + ' Hz' : c.fl.type + ' noise'} · ${c.fl.lvl} dBFS RMS`);
   lines.push(`${aud} · ${c.SR / 1000} kHz`);
   lines.push(c.sig === 'silence' ? L.label : `${L.label} · on ${c.act.map(i => L.ch[i]).join(' ')}`);
@@ -198,9 +216,51 @@ function aBuild(c) {
     exp.A = A; exp.f = c.freq; exp.bLen = bLen; exp.slots = [];
     for (let s = pre, j = 0; s + bLen <= N; s += step, j++) { const ch = c.act[j % c.act.length]; exp.slots.push({ s, ch }); addBurst(buf, C, ch, s, bLen, c.freq, SR, A); }
   }
+  else if (c.sig === 'burst') {
+    // one reference channel (all active channels carry the same signal); kept for the check
+    const ref = new Float32Array(N), base = c.btype !== 'shaped' && c.bbase > 0 ? Math.pow(10, -c.bbase / 20) : 0;
+    const onLen = c.btype === 'shaped' ? Math.round(c.bcyc * SR / c.freq) : Math.round(c.bon * SR / 1000), offLen = Math.round(c.boff * SR / 1000), step = onLen + offLen;
+    const ramp = c.btype === 'noise' ? Math.round(SR * 0.002) : Math.max(1, Math.round(SR * 0.0005));
+    const starts = []; for (let s0 = pre; s0 + onLen <= N; s0 += step) starts.push(s0);
+    // envelope 0..1 (burst = 1, pause = base); raised-cosine ramps that end inside the burst
+    const env = new Float32Array(N - pre).fill(base);
+    for (const s0 of starts) for (let k = 0; k < onLen; k++) {
+      const i = s0 - pre + k;
+      if (c.btype === 'shaped') env[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * k / onLen);
+      else { const r = k < ramp ? 0.5 - 0.5 * Math.cos(Math.PI * k / ramp) : k >= onLen - ramp ? 0.5 - 0.5 * Math.cos(Math.PI * (onLen - k) / ramp) : 1; env[i] = base + (1 - base) * r; }
+    }
+    if (base > 0) { const fi = Math.round(SR * 0.01); for (let k = 0; k < fi && k < env.length; k++) if (env[k] === base) env[k] = base * (0.5 - 0.5 * Math.cos(Math.PI * k / fi)); }   // fade-in of the base level after the lead-in
+    if (c.btype === 'noise') {
+      const r = rng(424242), x = new Float64Array(N - pre);
+      if (c.ntype === 'white') for (let k = 0; k < x.length; k++) x[k] = gauss(r);
+      else { let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let k = 0; k < x.length; k++) { const w = gauss(r);
+          b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.96900 * b2 + w * 0.1538520;
+          b3 = 0.86650 * b3 + w * 0.3104856; b4 = 0.55000 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.0168980;
+          x[k] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362; b6 = w * 0.115926; } }
+      // RMS of the noise itself over the burst parts = target level
+      let acc = 0, cnt = 0; for (const s0 of starts) for (let k = ramp; k < onLen - ramp; k++) { const v = x[s0 - pre + k]; acc += v * v; cnt++; }
+      const g = Math.pow(10, c.rms / 20) / Math.sqrt(acc / Math.max(1, cnt));
+      for (let k = 0; k < x.length; k++) ref[pre + k] = x[k] * g * env[k];
+      exp.rms = Math.pow(10, c.rms / 20);
+    } else {
+      const A = Math.pow(10, c.lvl / 20), w = 2 * Math.PI * c.freq / SR;
+      if (c.btype === 'shaped') {
+        // scaled so the real sample peak of the burst equals the set level (with few cycles the window peak and the sine peak do not coincide)
+        let pk = 0; for (let k = 0; k < onLen; k++) pk = Math.max(pk, Math.abs((0.5 - 0.5 * Math.cos(2 * Math.PI * k / onLen)) * Math.sin(w * k)));
+        const gS = A / pk; for (const s0 of starts) for (let k = 0; k < onLen; k++) ref[s0 + k] = gS * env[s0 - pre + k] * Math.sin(w * k);
+      }
+      else for (let k = 0; k < N - pre; k++) ref[pre + k] = A * env[k] * Math.sin(w * k);
+      exp.A = A; exp.f = c.freq;
+    }
+    let clip = 0; for (let i = 0; i < N; i++) { let v = ref[i]; if (v > 1 || v < -1) { clip++; v = Math.max(-1, Math.min(1, v)); ref[i] = v; } }
+    for (const ch of c.act) for (let i = 0; i < N; i++) buf[i * C + ch] = ref[i];
+    Object.assign(exp, { btype: c.btype, ref, starts, onLen, offLen, ramp, base, genClip: clip });
+  }
   advance(buf, C, cd.D);
   const L2 = c.lay, brTxt = ['pcm', 'flac'].includes(c.codec) ? `${c.br}bit` : c.codec === 'truehd' ? '' : `${cd.perCh ? c.br * C : c.br}k`;
-  const sigTxt = { sine: `sine_${c.freq}Hz_${c.lvl}dBFS`, noise: `${c.ntype}noise_${c.rms}dBFSrms${c.hp ? `_hp${c.hp}` : ''}${c.lp ? `_lp${c.lp}` : ''}${c.corr ? '_korr' : ''}`, sweep: `sweep_${c.f1}-${c.f2}Hz_${c.lvl}dBFS`, ident: `ident_${c.freq}Hz_${c.lvl}dBFS`, beeps: `beeps_${c.freq}Hz_${c.intv}s_${c.blen}ms_${c.lvl}dBFS${flTag(c.fl)}`, silence: 'silence' }[c.sig];
+  const sigTxt = { sine: `sine_${c.freq}Hz_${c.lvl}dBFS`, noise: `${c.ntype}noise_${c.rms}dBFSrms${c.hp ? `_hp${c.hp}` : ''}${c.lp ? `_lp${c.lp}` : ''}${c.corr ? '_korr' : ''}`, sweep: `sweep_${c.f1}-${c.f2}Hz_${c.lvl}dBFS`, ident: `ident_${c.freq}Hz_${c.lvl}dBFS`, beeps: `beeps_${c.freq}Hz_${c.intv}s_${c.blen}ms_${c.lvl}dBFS${flTag(c.fl)}`, silence: 'silence',
+    burst: c.btype === 'shaped' ? `hannburst_${c.freq}Hz_${c.bcyc}cyc_off${c.boff}ms_${c.lvl}dBFS` : c.btype === 'noise' ? `${c.ntype}noiseburst_${c.bon}ms_off${c.boff}ms_${c.rms}dBFSrms${c.bbase ? '_base-' + c.bbase + 'dB' : ''}` : `sineburst_${c.freq}Hz_${c.bon}ms_off${c.boff}ms_${c.lvl}dBFS${c.bbase ? '_base-' + c.bbase + 'dB' : ''}` }[c.sig];
   const ext = c.out === 'file' ? cd.ext : c.out;
   const picTxt = c.out === 'file' ? '' : `_${c.H}p${c.pic === 'card' ? '_card' : c.pic === 'img' ? '_pic' : ''}`;
   const name = `tf_${sigTxt}_${c.codec}${brTxt ? '-' + brTxt : ''}_${SR / 1000}k_${L2}_${c.dur}s${picTxt}.${ext}`;
@@ -411,6 +471,8 @@ async function verifyAudio(job, rows, prog, say, tolL) {
     if (it0) { const f = estFreq(G(it0.ch), it0.s + Math.round(e.bLen * 0.1), Math.round(e.bLen * 0.8), SR);
       row(rows, Math.abs(f - e.f) / e.f < 0.01 ? 'ok' : 'bad', () => T('Tonfrequenz', 'Tone frequency'), () => `${nf(f, 1)} Hz (${SOLL()} ${e.f} Hz ±1 %)`); }
     if (e.sig === 'ident') row(rows, 'ok', () => T('Reihenfolge', 'Order'), () => e.act.map(nm).join(' → ') + T(' (wiederholt)', ' (repeated)'));
+  } else if (e.sig === 'burst') {
+    verifyBurst(job, x, n, C, rows, G, nm);
   } else if (e.sig === 'silence') {
     let m = 0; for (let i = 0; i < x.length; i++) { const v = Math.abs(x[i]); if (v > m) m = v; }
     row(rows, m === 0 ? 'ok' : (dBv(m) < -100 ? 'warn' : 'bad'), () => T('Stille auf allen Kanälen', 'Silence on all channels'), () => (m === 0 ? T('digitale Stille (exakt 0)', 'digital silence (exactly 0)') : `max. ${fdB(dBv(m))}`));
@@ -419,6 +481,61 @@ async function verifyAudio(job, rows, prog, say, tolL) {
   prog(1);
 }
 
+
+/* Bursts: lossless formats must reproduce the reference sample by sample (covers timing, shape and level);
+   lossy formats are checked burst by burst (time offset, level in the burst and in the pause, number, frequency). */
+function verifyBurst(job, x, n, C, rows, G, nm) {
+  const e = job.exp, SR = job.SR, ref = e.ref, lossless = job.cd.lossless, tolL = lossless ? 0.1 : 0.5;
+  const bits = job.c.codec === 'pcm' || job.c.codec === 'flac' || job.c.codec === 'truehd' ? (job.c.br === '16' ? 16 : 24) : 24;
+  const rms = (g, a, b) => { let s = 0; for (let i = a; i < b; i++) { const v = g(i); s += v * v; } return Math.sqrt(s / Math.max(1, b - a)); };
+  const R = i => (i >= 0 && i < ref.length ? ref[i] : 0);
+  for (const ch of e.act) {
+    const g = G(ch);
+    if (lossless) {
+      let md = 0; for (let i = 0; i < e.N; i++) { const d = Math.abs(g(i) - ref[i]); if (d > md) md = d; }
+      const lsb = Math.pow(2, -(bits - 1));
+      row(rows, md <= lsb * 1.01 ? 'ok' : 'bad', () => `${T('Deckungsgleich mit dem Soll-Signal', 'Identical to the target signal')} (${nm(ch)})`,
+        () => (md === 0 ? T('exakt', 'exact') : T(`max. Abweichung ${nf(md / lsb, 2)} LSB (${bits} Bit, Soll ≤ 1 LSB Rundung)`, `max. deviation ${nf(md / lsb, 2)} LSB (${bits} bit, target ≤ 1 LSB rounding)`)));
+    }
+    // time offset: cross-correlation around the first burst
+    const s0 = e.starts[0], L0 = Math.min(e.onLen + 2 * e.ramp, SR);
+    let best = -Infinity, lag = 0; for (let l = -64; l <= 64; l++) { let a = 0; for (let k = -e.ramp; k < L0; k++) a += g(s0 + k + l) * R(s0 + k); if (a > best) { best = a; lag = l; } }
+    row(rows, Math.abs(lag) <= (lossless ? 0 : 2) ? 'ok' : 'bad', () => `${T('Burst-Einsatz zur Soll-Zeit', 'Burst onset at target time')} (${nm(ch)})`, () => T(`${lag} Samples (Toleranz ±${lossless ? 0 : 2})`, `${lag} samples (tolerance ±${lossless ? 0 : 2})`));
+    // level per burst (steady part) against the reference, and in the pauses
+    const lv = [], pv = []; const inner = e.btype === 'shaped' ? [0, e.onLen] : [e.ramp + 2, e.onLen - e.ramp - 2];
+    for (const st0 of e.starts) {
+      if (e.btype === 'noise') { const m = rms(i => g(i + lag), st0 + inner[0], st0 + inner[1]), r = rms(R, st0 + inner[0], st0 + inner[1]); lv.push(dBv(m) - dBv(r) + dBv(e.rms)); }
+      else { const pk = peakIn(i => g(i + lag), st0 + inner[0], st0 + inner[1]); lv.push(dBv(pk)); }
+      const pa = st0 + e.onLen + e.ramp + Math.round(SR * 0.002) + (lossless ? 0 : 1024), pb = st0 + e.onLen + e.offLen - Math.round(SR * 0.002) - (lossless ? 0 : 1024);
+      if (pb - pa > SR * 0.005 && pb < e.N) pv.push(rms(i => g(i + lag), pa, pb) / Math.max(1e-12, rms(R, pa, pb) || 1e-12) * (e.base ? 1 : 0) || rms(i => g(i + lag), pa, pb));
+    }
+    const target = e.btype === 'noise' ? dBv(e.rms) : e.btype === 'shaped' ? dBv(peakIn(R, e.starts[0], e.starts[0] + e.onLen)) : dBv(e.A);
+    const a = Math.min(...lv), b = Math.max(...lv);
+    row(rows, Math.abs(a - target) <= tolL && Math.abs(b - target) <= tolL ? 'ok' : 'bad', () => `${e.btype === 'noise' ? T('Burst-Pegel (RMS)', 'Burst level (RMS)') : T('Burst-Pegel (Spitze)', 'Burst level (peak)')} (${nm(ch)})`,
+      () => `${fdB(a)} ${T('bis', 'to')} ${fdB(b)} (${SOLL()} ${fdB(target)} ±${nf(tolL, 1)})`);
+    if (pv.length) {
+      if (e.base) { const ra = Math.min(...pv), rb = Math.max(...pv), d = Math.max(Math.abs(dBv(ra)), Math.abs(dBv(rb)));
+        row(rows, d <= tolL ? 'ok' : 'bad', () => `${T('Grundpegel in den Pausen', 'Base level in the pauses')} (${nm(ch)})`, () => T(`${nf(-20 * Math.log10(e.base), 1)} dB unter dem Burst, Abweichung max. ${nf(d, 2)} dB (Toleranz ±${nf(tolL, 1)})`, `${nf(-20 * Math.log10(e.base), 1)} dB below the burst, deviation max. ${nf(d, 2)} dB (tolerance ±${nf(tolL, 1)})`)); }
+      else { const m = Math.max(...pv), lim = lossless ? 0 : Math.pow(10, -70 / 20);
+        row(rows, m <= lim ? 'ok' : 'bad', () => `${T('Stille in den Pausen', 'Silence in the pauses')} (${nm(ch)})`, () => (m === 0 ? T('digitale Stille', 'digital silence') : `${fdB(dBv(m))} RMS (${SOLL()} ${lossless ? T('exakt 0', 'exactly 0') : '< −70 dBFS'})`)); }
+    }
+  }
+  // number of bursts (first channel, envelope in 1 ms steps)
+  { const g = G(e.act[0]), hop = Math.max(1, Math.round(SR * Math.max(0.001, e.f ? 1.2 / e.f : 0))), thrRef = (() => { const pk = e.btype === 'noise' ? e.rms : e.A || e.rms; return pk * (e.base ? Math.sqrt(e.base) : 0.1); })();
+    let cnt = 0, on = false;
+    for (let i = 0; i + hop <= n; i += hop) { let m = 0; for (let k = i; k < i + hop; k++) m = Math.max(m, Math.abs(g(k))); const now = e.btype === 'noise' ? m > thrRef * 2 : m > thrRef; if (now && !on) cnt++; on = now; }
+    row(rows, cnt === e.starts.length ? 'ok' : 'bad', () => T('Anzahl Bursts', 'Number of bursts'), () => `${cnt} (${SOLL()} ${e.starts.length})`); }
+  if (e.btype === 'shaped') {
+    // zero crossings: the Hann window does not move them, so their spacing gives the frequency even for very short bursts
+    const g = G(e.act[0]), s0 = e.starts[0], zc = [];
+    for (let i = s0 + 2; i < s0 + e.onLen - 2; i++) { const a = g(i), b = g(i + 1); if ((a < 0 && b >= 0) || (a > 0 && b <= 0)) zc.push(i + a / (a - b)); }
+    if (zc.length >= 3) { const f = (zc.length - 1) * SR / (2 * (zc[zc.length - 1] - zc[0]));
+      row(rows, Math.abs(f - e.f) / e.f < 0.01 ? 'ok' : 'bad', () => T('Burst-Frequenz (aus den Nulldurchgängen)', 'Burst frequency (from the zero crossings)'), () => `${nf(f, 1)} Hz (${SOLL()} ${e.f} Hz ±1 %)`); }
+  } else if (e.btype !== 'noise') { const s0 = e.starts[0], m = e.ramp + 2, len = Math.max(64, e.onLen - 2 * e.ramp - 4);
+    const f = estFreq(G(e.act[0]), s0 + m, len, SR);
+    row(rows, Math.abs(f - e.f) / e.f < 0.01 ? 'ok' : 'bad', () => T('Burst-Frequenz', 'Burst frequency'), () => `${nf(f, 1)} Hz (${SOLL()} ${e.f} Hz ±1 %)`); }
+  if (e.genClip) row(rows, 'bad', () => T('Übersteuerung (Clipping)', 'Clipping'), () => `${e.genClip} Samples`);
+}
 
 /* ------------------------------------------------------------------ wiring */
 async function go() {
@@ -453,9 +570,10 @@ function draw() { aDraw(aCfg()); }
 function init() {
   $('fa').addEventListener('submit', ev => ev.preventDefault());
   $('a_sig').addEventListener('change', () => aOnChange('sig'));
+  $('a_btype').addEventListener('change', () => aOnChange('sig'));
   $('a_codec').addEventListener('change', () => aOnChange('codec'));
   $('a_lay').addEventListener('change', () => aOnChange('lay'));
-  $('fa').addEventListener('input', ev => { if (!['a_sig', 'a_codec', 'a_lay'].includes(ev.target.id)) aRefresh(); });
+  $('fa').addEventListener('input', ev => { if (!['a_sig', 'a_btype', 'a_codec', 'a_lay'].includes(ev.target.id)) aRefresh(); });
   $('a_go').addEventListener('click', go);
   $('a_img').addEventListener('change', async ev => {
     const f = ev.target.files && ev.target.files[0]; aImg = null; aImgErr = null;

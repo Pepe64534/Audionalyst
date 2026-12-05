@@ -12,10 +12,10 @@ const MAIN = [
   'analysis/measure.js', 'engine/ffmpeg.js',
   'suite/previews.js', 'suite/suite.js',
   'analyser/view.js', 'analyser/player.js', 'analyser/panels.js', 'analyser/app.js',
-  'gen/core.js', 'avsync/app.js', 'audiogen/app.js', 'immersive/app.js',
+  'gen/core.js', 'avsync/app.js', 'audiogen/app.js', 'videogen/app.js', 'immersive/app.js',
 ];
-const CSS = ['shared/base.css', 'analyser/styles.css', 'avsync/styles.css', 'immersive/styles.css'];
-const VIEWS = { analyser: 'analyser/view.html', avsync: 'avsync/view.html', audiogen: 'audiogen/view.html', immersive: 'immersive/view.html' };
+const CSS = ['shared/base.css', 'analyser/styles.css', 'avsync/styles.css', 'immersive/styles.css', 'videogen/styles.css'];
+const VIEWS = { analyser: 'analyser/view.html', avsync: 'avsync/view.html', audiogen: 'audiogen/view.html', immersive: 'immersive/view.html', videogen: 'videogen/view.html' };
 // small files next to index.html (embedded in the offline file): DejaVu Sans Mono subset for the info card (drawtext)
 const FILES = { 'dejavu-sans-mono.ttf': 'assets/dejavu-sans-mono-subset.ttf' };
 const WORKER = ['core/bytes.js', 'core/fft.js', 'analysis/measure.js', 'workers/analysis.js'];
