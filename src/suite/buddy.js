@@ -427,6 +427,7 @@
     out: 'Hier wählst du, ob nur eine Audiodatei entsteht oder ein Video mit Bild. Manche Geräte brauchen ein Bild, um die Datei abzuspielen.',
     pic: 'Hier wählst du, was im Video zu sehen ist.', res: 'Hier wählst du die Bildgröße in Pixeln.',
     pat: 'Hier wählst du das Testbild, zum Beispiel Farbbalken, Verläufe oder ein bewegtes Muster.',
+    win: 'So viel der Bildfläche nimmt das weiße Fenster ein.',
     speed: 'So schnell bewegt sich das Muster.', per: 'So lange dauert eine Hin- und Herbewegung.',
     fps: 'Die Bildrate gibt an, wie viele Bilder pro Sekunde gezeigt werden.', scan: 'Progressiv bedeutet ganze Bilder, interlaced bedeutet Halbbilder.',
     dyn: 'Hier wählst du SDR für normale Bildschirme oder HDR für helle HDR-Bildschirme.',
