@@ -1,21 +1,45 @@
-# Audionalyst
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/harald-hallo-dark.svg">
+    <img src="docs/img/harald-hallo-light.svg" width="760" alt="Harald, der kleine Helfer von Audionalyst, sagt: Hallo, ich bin Harald! Ich wohne oben rechts in Audionalyst. Zieh mich auf irgendwas, dann erkläre ich es dir: Codecs, Bitraten, Messwerte und deine Datei.">
+  </picture>
+</p>
+
+# Audionalyst 2.0
 
 Eine Sammlung von Werkzeugen zum Messen und Testen von Audio und Video, die komplett im Browser läuft,
 auch **ganz ohne Internet**. Dateien verlassen den Rechner nicht.
 
+**Herunterladen:** `audionalyst.html` aus dem [neuesten Release](https://github.com/Pepe64534/Audionalyst/releases/latest)
+laden und per Doppelklick öffnen. Kein Server und keine Installation nötig.
+
+![Startseite von Audionalyst](docs/img/startseite.png)
+
 Die Startseite zeigt die Werkzeuge als Kacheln:
 
-| Werkzeug | Stand |
+| | |
 |---|---|
-| A/V-Analysator | fertig |
-| Audiogenerator | fertig |
-| Videogenerator | fertig |
-| A/V-Sync-Testgenerator | fertig |
-| Dolby Atmos & DTS:X (kleine Kachel) | fertig |
+| **A/V-Analysator**: Audio- und Videodateien öffnen und genau messen | **A/V-Sync-Testgenerator**: Testvideos für den Versatz zwischen Bild und Ton |
+| **Audiogenerator**: Testtöne, Sweeps, Rauschen und Bursts als Datei | **Videogenerator**: Testbilder, Bewegungs- und Local-Dimming-Tests als Video |
+
+Darunter liegt die kleine Kachel **Dolby Atmos & DTS:X**.
 
 Sprache (Deutsch, Englisch, Automatisch) und Theme gelten für die ganze Suite und werden im Browser gespeichert.
 Auf breiten Bildschirmen füllt die Startseite das Fenster: Die großen Kacheln wachsen und schrumpfen mit der
 Fensterhöhe, ihre Bilder werden dabei in der passenden Größe neu gezeichnet.
+
+### Neu in 2.0
+
+- **Harald**, ein kleiner Helfer oben rechts: Er führt auf Wunsch durch jedes Werkzeug. Zieht man ihn auf ein Feld,
+  einen Messwert oder eine Einstellung, erklärt er sie, mit Vor- und Nachteilen von Codecs, passenden Bitraten,
+  geeigneten Testsignalen und den Werten der gerade geöffneten Datei.
+- **Video im Analysator:** Bildleiste und Frames-Spur (Frame-Typen, Größen, Bitrate), Reiter „Bild“ mit
+  Waveform-Monitor, Vektorskop und Histogramm, HDR-Angaben, AV1 über WebCodecs. Über „Spuren“ lassen sich Ton- und
+  Bildspuren einzeln ein- und ausblenden.
+- **Genauere Messungen:** Lautheit nach EBU Tech 3341 geprüft, Bild-Messung direkt in Y'CbCr vom Dekoder,
+  verbesserte Bandgrenze.
+- **Videogenerator:** neue Tests für Local Dimming und Blooming (Mini-LED, OLED) und eine animierte Vorschau
+  der Bewegungstests.
 
 ## A/V-Analysator
 
@@ -40,8 +64,17 @@ Gedacht für Testzwecke, deshalb liegt der Schwerpunkt auf **genauen Messwerten*
 - **Folgen** (Knopf neben der Wiedergabe): die Ansicht folgt der grünen Abspiellinie. Über den kleinen Pfeil wählbar:
   aus, seitenweise (blättert um, wenn die Linie den Rand erreicht) oder mitlaufend (Linie bleibt in der Mitte).
 - **Spektrum:** gemittelt und Max-Hold über Auswahl, sichtbaren Bereich oder ganze Datei, mit Spitzenliste.
+- **Video:** Bildleiste über der Wellenform (rausgezoomt als Bildstreifen), Frames-Spur mit Frame-Typen (I/P/B),
+  Größen und Bitrate, Reiter **Bild** mit dem Bild am Cursor, Waveform-Monitor (Luma, RGB-Parade, Y'CbCr,
+  −7 % bis 109 %), Vektorskop und Histogramm. Videos ohne Ton lassen sich ebenso öffnen und abspielen.
+- **Spuren:** Jede Tonspur, das Bild, die Helligkeitslinie und die Frames-Spur einzeln ein- und ausblendbar.
+  Ist nur Bild sichtbar, verschwinden die Einstellungen für Wellenform und Spektrogramm.
 - **Gegenprüfung:** misst auf Knopfdruck ein zweites Mal mit ffmpeg (`ebur128`, `astats`) und zeigt die Abweichungen.
 - **Themes:** Automatisch, Hell, Dunkel, Studio, Gruvbox, Dracula, Hoher Kontrast, Testfile-Generator hell und dunkel (Farben der ursprünglichen testfile-generator.html).
+
+![A/V-Analysator mit Wellenform, Spektrogramm, Bildleiste und Messwerten](docs/img/analysator.png)
+
+![Reiter „Bild“ mit Waveform-Monitor, Vektorskop und Histogramm](docs/img/analysator-bild.png)
 
 ## A/V-Sync-Testgenerator
 
@@ -61,6 +94,8 @@ bitgenau gleich).
 - Extras: Vorschau der Bilder (Infotafel, normales Bild, Blitz) und Knopf „Im Analysator öffnen“.
 - Aufbau: Eingaben und Vorschau links, Knopf, Prüfbericht und Encoder-Angabe rechts in einem Kasten. Auf breiten Bildschirmen füllt die Seite das Fenster; gescrollt wird nur innerhalb der Kästen.
 
+![A/V-Sync-Testgenerator](docs/img/av-sync.png)
+
 ## Audiogenerator
 
 Erzeugt Testsignale als Audiodatei oder als MKV/M2TS mit Bild. Übernommen 1:1 aus dem Audio-Teil des bisherigen
@@ -77,6 +112,8 @@ Testdatei-Generators (geprüft: 21 Einstellungen, gleiche Dateien und gleiche Pr
 - **Prüfung** nach dem Erzeugen: Länge, Stille vor dem Signal, Frequenz, Pegel, Kanalbelegung, Stille auf den übrigen Kanälen, Bild.
 - Aufbau wie beim A/V-Sync-Testgenerator: Eingaben links, Vorschau der Kanäle in der Mitte, Prüfbericht rechts.
 
+![Audiogenerator](docs/img/audiogenerator.png)
+
 ## Videogenerator
 
 Erzeugt Testbilder und Bewegungstests als Videodatei und prüft sie danach.
@@ -85,7 +122,11 @@ Erzeugt Testbilder und Bewegungstests als Videodatei und prüft sie danach.
   Verläufe (Grau, Rot, Grün, Blau), Auflösung/Schärfe (Linien 1 bis 8 Pixel), Konvergenzgitter,
   Sicherheitsbereiche (Action 93 %, Title 90 %, 4:3-Linien), PLUGE (−4 bis +4 %), Weiß-Clipping (95 bis 109 %).
 - **Bewegung:** bewegter Balken, Lauftext (Ruckeln/Judder), Pendel (Bewegungsunschärfe). Optional Framezähler
-  mit Timecode (Drop-Frame bei 29,97/59,94).
+  mit Timecode (Drop-Frame bei 29,97/59,94). Die Vorschau spielt die Bewegung in der gewählten Bildrate ab.
+- **Local Dimming und Blooming (Mini-LED, OLED):** Weißfenster auf Schwarz (1 bis 100 % der Bildfläche, für
+  Blooming und Helligkeitsbegrenzung), Sternenhimmel, Halo und Schattendetails (gleiche dunkle Felder neben einem
+  hellen Kreis und am Rand, dazu ein Untertitel), ANSI-Schachbrett und ein bewegtes Weißquadrat auf Schwarz.
+  Bei HDR10 haben die hellen Objekte 1000 cd/m².
 - **Format:** SD bis UHD, 23,976 bis 120 Bilder/s, Vollbilder oder Halbbilder (1080i, 576i, 480i, oberes Halbbild
   zuerst), SDR, HDR10 (PQ, mit Mastering-Display und MaxCLL/MaxFALL) oder HLG, BT.709/BT.2020/BT.601, begrenzter oder
   voller Wertebereich, 8 oder 10 Bit, 4:2:0/4:2:2/4:4:4.
@@ -99,6 +140,8 @@ Erzeugt Testbilder und Bewegungstests als Videodatei und prüft sie danach.
   letzten Bild, bei Bewegung auch die Position des Objekts. Verlustfrei (FFV1) muss jeder Wert exakt stimmen,
   verlustbehaftet gilt eine kleine Toleranz (H.264/ProRes ±1 bei 8 Bit bzw. ±3 bei 10 Bit, MPEG-2 ±2).
 
+![Videogenerator mit dem Testbild „Halo und Schattendetails“](docs/img/videogenerator.png)
+
 ## Dolby Atmos & DTS:X
 
 Atmos und DTS:X lassen sich mit freien Werkzeugen nicht erzeugen. Die Seite listet geprüftes Testmaterial aus
@@ -106,7 +149,14 @@ Originalquellen (Dolby-Dateien zum Laden, Spears & Munsil als Disc) und prüft g
 Dateien: Fingerabdruck (SHA-256), Spuren, Atmos-Kennung, vollständiges Decodieren, Pegel je Kanal und
 Ton-zu-Blitz-Abstand. Die Links brauchen Internet, die Prüfung nicht.
 
-## Starten
+## Harald
+
+Harald wohnt im Knopf oben rechts. Ein Klick startet einen Rundgang durch das gerade offene Werkzeug.
+Zieht man ihn auf etwas, erklärt er es: Einstellungen, Fachbegriffe, Messwerte und die Werte der geöffneten Datei,
+zum Beispiel ob eine Bitrate für den Codec reicht oder welches Testsignal sich für welchen Test eignet.
+Die Texte stehen in `src/suite/buddy.js` und `src/suite/facts.js`.
+
+## Selbst bauen
 
 Voraussetzung: [Node.js](https://nodejs.org) ab Version 18.
 
@@ -160,6 +210,7 @@ src/engine/      Anbindung an ffmpeg.wasm (läuft in einem Worker)
 src/workers/     Worker für ffmpeg und für die Analyse
 build.mjs        bündelt alles nach dist/
 test/            Vergleichstests gegen ein lokal installiertes ffmpeg
+docs/img/        Bilder für diese README (Screenshots, Haralds Begrüßung)
 ```
 
 ### Neues Theme hinzufügen
@@ -205,3 +256,4 @@ npm test
 
 GPL-3.0. ffmpeg.wasm (`@ffmpeg/core`) steht ebenfalls unter GPL. Die Schrift IBM Plex steht unter der SIL Open Font License,
 DejaVu Sans Mono (Infotafel im Video) unter der freien Bitstream-Vera-/DejaVu-Lizenz.
+Die Schrift in Haralds Sprechblase oben (Caveat) steht unter der SIL Open Font License.
