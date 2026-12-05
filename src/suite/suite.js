@@ -9,7 +9,7 @@
 
   // Tiles on the start page. ready:false shows the tile greyed out with "kommt später".
   const TOOLS = [
-    { id: 'analyser', icon: 'i-wave', name: 'Audioanalysator', desc: 'Datei öffnen und genau messen: Wellenform, Spektrum, Lautheit, True Peak, Codec- und Container-Infos.', ready: true },
+    { id: 'analyser', icon: 'i-wave', name: 'A/V-Analysator', desc: 'Audio- und Videodateien öffnen und genau messen: Wellenform, Spektrum, Lautheit, True Peak, Videobilder, Waveform-Monitor, Vektorskop, Bitrate, HDR.', ready: true },
     { id: 'audio-generator', icon: 'i-sine', name: 'Audiogenerator', desc: 'Testtöne, Sweeps und Rauschen als Audiodatei erzeugen.', ready: true },
     { id: 'video-generator', icon: 'i-film', name: 'Videogenerator', desc: 'Testbilder und Testvideos erzeugen.', ready: true },
     { id: 'av-sync', icon: 'i-sync', name: 'A/V-Sync-Testgenerator', desc: 'Testvideos zum Messen des Versatzes zwischen Bild und Ton.', ready: true },

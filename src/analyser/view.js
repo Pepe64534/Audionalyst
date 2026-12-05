@@ -111,8 +111,12 @@
       const vis = Array.from({ length: all }, (_, c) => c).filter(c => !(hid && hid.has(c)));
       const out = [];
       // picture strip of a video file at the bottom (whole height for a video without audio); heights can be dragged
+      // frame sizes / bitrate of a video file right above the picture strip (chosen in the track menu)
       const film = this.doc && this.doc.film && !(hid && hid.has('film'));
-      if (film) { const fh = Math.round(vis.length ? Math.max(40, Math.min(h - 60, this.filmH)) : h); h -= fh; out.push({ type: 'film', y: Math.round(h), h: fh }); }
+      const frames = this.doc && this.doc.film && hid && !hid.has('frames');
+      const frH = frames ? Math.round(Math.max(56, Math.min(110, h * 0.22))) : 0; h -= frH;
+      if (film) { const fh = Math.round(vis.length ? Math.max(40, Math.min(h - 60, this.filmH)) : h); h -= fh; out.push({ type: 'film', y: Math.round(h) + frH, h: fh }); }
+      if (frames) out.push({ type: 'frames', y: Math.round(h), h: frH });
       const n = vis.length;
       if (!n) return out.sort((a, b) => a.y - b.y);
       const mode = this.mode, split = Math.max(0.08, Math.min(0.92, this.waveShare));
@@ -147,7 +151,7 @@
       this._lanes = lanes; this.tileFrame++;
       ctx.font = '11px ' + U.cssVar('--mono');
       const film = this.doc.film;
-      if (film) film.active = lanes.some(l => l.type === 'film');
+      if (film) film.active = lanes.some(l => l.type === 'film') || lanes.some(l => l.type === 'frames');
       if (!lanes.length) {
         ctx.fillStyle = css.ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '14px ' + U.cssVar('--font');
         ctx.fillText(AA.t('Alle Spuren ausgeblendet. Im Menü „Spuren“ wieder einschalten.'), w / 2, h / 2);
@@ -155,6 +159,7 @@
       for (const ln of lanes) {
         if (ln.type === 'wave') this.drawWave(ctx, ln, w, css);
         else if (ln.type === 'film') { film.draw(ctx, ln, w, this, css, !this.doc.hidden.has('luma')); film.pump(); }
+        else if (ln.type === 'frames') film.drawFrames(ctx, ln, w, this, css);
         else this.drawSpecLane(ctx, ln, w, css);
         // separator
         ctx.fillStyle = css.line; ctx.fillRect(0, ln.y + ln.h - 1, w, 1);
@@ -615,7 +620,7 @@
       // horizontal: level cursors in waveform lanes, frequency cursors in spectrogram lanes
       ctx.setLineDash([5, 3]); ctx.lineWidth = 1;
       for (const ln of lanes) {
-        if (ln.type === 'film' || (ln.type === 'wave' ? !c.y : !c.f)) continue;
+        if (ln.type === 'film' || ln.type === 'frames' || (ln.type === 'wave' ? !c.y : !c.f)) continue;
         const items = ln.type === 'wave' ? [['Y1', this.ampToY(c.y1, ln)], ['Y2', this.ampToY(c.y2, ln)]] : [['F1', this.freqToY(c.f1, ln)], ['F2', this.freqToY(c.f2, ln)]];
         const col = ln.type === 'wave' ? colY : colF;
         items.forEach(([name, y0], i) => {
@@ -643,7 +648,7 @@
       const da = Math.abs(this.sampleToX(c.a) - p.x), db = Math.abs(this.sampleToX(c.b) - p.x);
       if (c.t && Math.min(da, db) <= 5) return { k: db < da ? 'b' : 'a' };
       const ln = this.laneAt(p.y); if (!ln) return null;
-      if (ln.type === 'film' || (ln.type === 'wave' ? !c.y : !c.f)) return null;
+      if (ln.type === 'film' || ln.type === 'frames' || (ln.type === 'wave' ? !c.y : !c.f)) return null;
       if (ln.type === 'wave') { for (const k of ['y1', 'y2']) if (Math.abs(this.ampToY(c[k], ln) - p.y) <= 5) return { k, ln }; }
       else for (const k of ['f1', 'f2']) if (Math.abs(this.freqToY(c[k], ln) - p.y) <= 5) return { k, ln };
       return null;
@@ -737,8 +742,8 @@
     hitDivider(p) {
       const L = this._lanes || [];
       for (let i = 1; i < L.length; i++) {
-        if (L[i].type === L[i - 1].type) continue;
-        if (Math.abs(p.y - L[i].y) <= 4) return { k: L[i].type === 'film' ? 'film' : 'split', y0: L[0].y, film: L.find(l => l.type === 'film') };
+        if (L[i].type === L[i - 1].type || L[i].type === 'frames') continue;
+        if (Math.abs(p.y - L[i].y) <= 4) return { k: L[i].type === 'film' ? 'film' : 'split', y0: L[0].y, film: L.find(l => l.type === 'frames' || l.type === 'film') };
       }
       return null;
     }
@@ -769,8 +774,11 @@
           this.setSel(anchor, s);
         } else {
           // in the picture strip a click puts the cursor exactly at the start of the frame
-          const ln = this.laneAt(p.y), f = ln && ln.type === 'film' && this.doc.film && this.doc.film.frameAt(s / this.doc.sr);
-          drag = { anchor: f ? Math.max(0, Math.round(f.t0 * this.doc.sr)) : s, x0: p.x, moved: false };
+          const ln = this.laneAt(p.y), fm = this.doc.film;
+          let snap = null;
+          if (ln && ln.type === 'film' && fm) { const f = fm.frameAt(s / this.doc.sr); if (f) snap = f.t0; }
+          if (ln && ln.type === 'frames' && fm) { const i = fm.packetAt(s / this.doc.sr); if (i >= 0) snap = fm.pk.t[i]; }
+          drag = { anchor: snap != null ? Math.max(0, Math.round(snap * this.doc.sr)) : s, x0: p.x, moved: false };
         }
       });
       ov.addEventListener('pointermove', (e) => {

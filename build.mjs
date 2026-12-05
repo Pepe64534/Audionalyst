@@ -11,7 +11,7 @@ const MAIN = [
   'parsers/id3.js', 'parsers/riff.js', 'parsers/mpeg.js', 'parsers/xiph.js', 'parsers/mp4.js', 'parsers/index.js',
   'analysis/measure.js', 'engine/ffmpeg.js',
   'suite/previews.js', 'suite/suite.js',
-  'analyser/view.js', 'analyser/film.js', 'analyser/player.js', 'analyser/panels.js', 'analyser/app.js',
+  'analyser/view.js', 'analyser/film.js', 'analyser/scopes.js', 'analyser/player.js', 'analyser/panels.js', 'analyser/app.js',
   'gen/core.js', 'avsync/app.js', 'audiogen/app.js', 'videogen/app.js', 'immersive/app.js',
 ];
 const CSS = ['shared/base.css', 'analyser/styles.css', 'avsync/styles.css', 'immersive/styles.css', 'videogen/styles.css', 'shared/depth.css'];

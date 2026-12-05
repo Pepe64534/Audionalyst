@@ -10,6 +10,8 @@
   const TH_STRIP = 90, TH_FULL = 180; // picture height (pixels): strip under audio, video without audio
   const SPRITE_BUDGET = 128 * 1048576; // memory for full chunk pictures (bytes), oldest dropped first
   const DETAIL_PX = 28;            // from this frame width on screen every frame gets its own box
+  const GRAB_W = 720;              // width of the picture for the measuring instruments (waveform monitor, vectorscope, histogram)
+  const TYPE_CODE = { '?': 0, I: 1, P: 2, B: 3, S: 4, i: 5, p: 6, b: 7 }, TYPE_CHAR = ['?', 'I', 'P', 'B', 'S', 'i', 'p', 'b'];
 
   let engine = null, engineBusy = false;
   const eng = () => engine || (engine = new AA.FFmpeg());
@@ -62,70 +64,183 @@
 
     /** Decode chunk k (time CHUNK*k .. CHUNK*(k+1) on the audio axis). */
     async decode(k) {
-      const ff = eng(), c = this.chunk(k);
-      const S = this.a0 + k * CHUNK, E = S + CHUNK, first = k === 0, last = k === this.K - 1;
+      const c = this.chunk(k), first = k === 0, last = k === this.K - 1;
+      const S = this.a0 + k * CHUNK, E = S + CHUNK;
+      const r = await this.decodeRange(S, E, this.TW, this.TH, first, last);
+      this.store(c, r);
+      if (!c.data) { c.data = true; this.done++; }
+      this.tagTypes(c);
+      trimSprites();
+    }
+    /** Frames with time stamps in S..E (file time, seconds) as RGBA pictures of W×H. first/last: open start/end. */
+    async decodeRange(S, E, W, H, first, last) {
+      return this.vs.codec_name === 'av1' ? this.decodeWC(S, E, W, H, first, last) : this.decodeFF(S, E, W, H, first, last);
+    }
+    async decodeFF(S, E, W, H, first, last) {
+      const ff = eng();
       const trim = first && last ? '' : `trim=${first ? '' : 'start=' + S.toFixed(6)}${!first && !last ? ':' : ''}${last ? '' : 'end=' + E.toFixed(6)},`;
       const out = '/film.raw', fpsTol = 1.5 / this.fps;
-      // seek a little before the chunk (demuxers land on a key frame at or before the point); trim cuts exactly
+      // seek a little before the range (demuxers land on a key frame at or before the point); trim cuts exactly
       for (const margin of [3, 12, null]) {
         const seek = first || margin == null ? 0 : S - this.fmtStart - margin;
         const args = ['-hide_banner', '-loglevel', 'info', '-copyts'];
         if (seek > 0) args.push('-ss', seek.toFixed(3), '-noaccurate_seek');
         args.push('-i', this.mount.path, '-map', '0:' + this.vs.index, '-an', '-sn', '-dn', '-vsync', 'passthrough',
-          '-vf', `${trim}scale=${this.TW}:${this.TH}:flags=area,format=rgb24,showinfo`, '-f', 'rawvideo', '-y', out);
+          '-vf', `${trim}scale=${W}:${H}:flags=area,format=rgb24,showinfo`, '-f', 'rawvideo', '-y', out);
         const r = await ff.exec(args);
-        const ts = [];
-        for (const l of r.logs || []) { const mm = l.match(/^\s*n:\s*\d+\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.e+-]+)/); if (mm) ts.push(parseFloat(mm[1])); }
+        const ts = [], types = [];
+        for (const l of r.logs || []) {
+          const mm = l.match(/^\s*n:\s*\d+\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.e+-]+)/);
+          if (mm) { ts.push(parseFloat(mm[1])); const ty = l.match(/\btype:([A-Z?])/); types.push(ty ? ty[1] : '?'); }
+        }
         let raw = null;
         try { raw = await ff.call('read', { path: out }); } catch (e) { raw = new Uint8Array(0); }
         ff.call('unlink', { path: out }).catch(() => { });
-        // landed after the start of the chunk (inexact seeking, e.g. MPEG-TS): try again from further back
+        // landed after the start of the range (inexact seeking, e.g. MPEG-TS): try again from further back
         if (seek > 0 && (!ts.length || ts[0] > S + fpsTol) && this.vStart < S) continue;
-        const fb = this.TW * this.TH * 3, n = Math.min(ts.length, Math.floor(raw.byteLength / fb));
-        // nothing decoded although the video runs here: the codec cannot be decoded (e.g. AV1, which this ffmpeg lacks)
+        const fb = W * H * 3, n = Math.min(ts.length, Math.floor(raw.byteLength / fb));
+        // nothing decoded although the video runs here: the codec cannot be decoded by this ffmpeg
         if (!n && (r.logs || []).some(l => /Error while decoding|Decoder .* not found|Conversion failed/.test(l)))
           throw new Error(AA.t('Video-Codec {c} lässt sich hier nicht dekodieren', { c: String(this.vs.codec_name || '?').toUpperCase() }));
-        c.t = new Float64Array(n); c.y = new Float32Array(n);
-        const rgba = new Uint8ClampedArray(n * this.TW * this.TH * 4);
-        for (let i = 0; i < n; i++) {
-          c.t[i] = ts[i] - this.a0;
-          let sum = 0;
-          for (let p = 0, q = i * fb, o = i * this.TW * this.TH * 4; p < this.TW * this.TH; p++, q += 3, o += 4) {
-            const R = raw[q], G = raw[q + 1], B = raw[q + 2];
-            rgba[o] = R; rgba[o + 1] = G; rgba[o + 2] = B; rgba[o + 3] = 255;
-            sum += 0.2126 * R + 0.7152 * G + 0.0722 * B;
-          }
-          c.y[i] = sum / (this.TW * this.TH * 255);
-        }
-        c.sprite = toCanvas(rgba, n, this.TW, this.TH); c.used = performance.now(); spriteBytes += n * this.TW * this.TH * 4; sprites.add(c); c.bytes = n * this.TW * this.TH * 4;
-        // for the zoomed-out view: each frame squeezed to one pixel column (average colour of every picture row); small, kept
-        const prof = new Uint8ClampedArray(n * this.TH * 4);
-        for (let i = 0; i < n; i++) for (let y = 0; y < this.TH; y++) {
-          let R = 0, G = 0, B = 0;
-          for (let x = 0, o = i * this.TW * this.TH * 4 + y * this.TW * 4; x < this.TW; x++, o += 4) { R += rgba[o]; G += rgba[o + 1]; B += rgba[o + 2]; }
-          const q = (i * this.TH + y) * 4; prof[q] = R / this.TW; prof[q + 1] = G / this.TW; prof[q + 2] = B / this.TW; prof[q + 3] = 255;
-        }
-        c.prof = prof;
-        // pictures kept for the zoomed-out view: one per calm stretch (new one when the picture changes, at least every 2 s)
-        const keep = [], keepOf = new Int32Array(n), PB = this.TH * 4;
-        for (let i = 0; i < n; i++) {
-          const j = keep.length ? keep[keep.length - 1] : -1;
-          if (j < 0 || c.t[i] - c.t[j] >= 2 || profDiff(prof, i * PB, prof, j * PB, PB) > 10) keep.push(i);
-          keepOf[i] = keep.length - 1;
-        }
-        const fbr = this.TW * this.TH * 4, kr = new Uint8ClampedArray(keep.length * fbr);
-        keep.forEach((i, m) => kr.set(rgba.subarray(i * fbr, (i + 1) * fbr), m * fbr));
-        c.keepOf = keepOf; c.keepSprite = toCanvas(kr, keep.length, this.TW, this.TH);
-        if (!c.data) { c.data = true; this.done++; }
-        trimSprites();
-        return;
+        const rgba = new Uint8ClampedArray(n * W * H * 4);
+        for (let p = 0, q = 0, m = n * W * H; p < m; p++, q += 3) { const o = p * 4; rgba[o] = raw[q]; rgba[o + 1] = raw[q + 1]; rgba[o + 2] = raw[q + 2]; rgba[o + 3] = 255; }
+        return { n, ts: ts.slice(0, n), types: types.slice(0, n), rgba, W, H };
       }
+      return { n: 0, ts: [], types: [], rgba: new Uint8ClampedArray(0), W, H };
+    }
+    /** AV1 (not in this ffmpeg): ffmpeg only copies the packets into an IVF file, the browser decodes them (WebCodecs). */
+    async decodeWC(S, E, W, H, first, last) {
+      const ff = eng(), codec = await this.wcCodec(), fpsTol = 1.5 / this.fps;
+      for (const margin of [3, 12, null]) {
+        const seek = first || margin == null ? 0 : S - this.fmtStart - margin;
+        const args = ['-hide_banner', '-loglevel', 'error', '-copyts'];
+        if (seek > 0) args.push('-ss', seek.toFixed(3), '-noaccurate_seek');
+        if (!last) args.push('-t', (E - this.fmtStart - Math.max(0, seek) + 1).toFixed(3));
+        args.push('-i', this.mount.path, '-map', '0:' + this.vs.index, '-c:v', 'copy', '-an', '-sn', '-dn', '-f', 'ivf', '-y', '/film.ivf');
+        await ff.exec(args);
+        let ivf = null;
+        try { ivf = await ff.call('read', { path: '/film.ivf' }); } catch (e) { ivf = new Uint8Array(0); }
+        ff.call('unlink', { path: '/film.ivf' }).catch(() => { });
+        const keep = (t) => (first || t >= S - 1e-6) && (last || t < E - 1e-6);
+        const fr = await wcDecodeIvf(ivf, codec, W, H, keep);
+        if (seek > 0 && (!fr.length || fr[0].t > S + fpsTol) && this.vStart < S) continue;
+        const n = fr.length, rgba = new Uint8ClampedArray(n * W * H * 4);
+        fr.forEach((f, i) => rgba.set(f.px, i * W * H * 4));
+        return { n, ts: fr.map(f => f.t), types: fr.map(f => f.key ? 'I' : '?'), rgba, W, H };
+      }
+      return { n: 0, ts: [], types: [], rgba: new Uint8ClampedArray(0), W, H };
+    }
+    async wcCodec() {
+      if (this._wc) return this._wc;
+      const no = () => new Error(AA.t('Video-Codec {c} lässt sich hier nicht dekodieren', { c: 'AV1' }) + ' – ' + AA.t('dieser Browser kann AV1 nicht abspielen'));
+      if (typeof VideoDecoder === 'undefined') throw no();
+      const vs = this.vs, bd = /12/.test(vs.pix_fmt || '') ? '12' : /10/.test(vs.pix_fmt || '') ? '10' : '08';
+      const prof = /high/i.test(vs.profile || '') ? 1 : /prof/i.test(vs.profile || '') ? 2 : 0, lv = String(Math.max(0, Math.min(31, +vs.level >= 0 ? +vs.level : 8))).padStart(2, '0');
+      for (const codec of [`av01.${prof}.${lv}M.${bd}`, `av01.${prof}.${lv}H.${bd}`, 'av01.0.08M.' + bd, 'av01.0.08M.08', 'av01.0.15M.10']) {
+        try { const s = await VideoDecoder.isConfigSupported({ codec, codedWidth: +vs.width || undefined, codedHeight: +vs.height || undefined }); if (s && s.supported) return (this._wc = codec); } catch (e) { }
+      }
+      throw no();
+    }
+    /** One frame (the one shown at axis time t) in a larger size, for the measuring instruments. */
+    async grab(t) {
+      const f = this.frameAt(t); if (!f) return null;
+      const vs = this.vs, sar = (() => { const m = String(vs.sample_aspect_ratio || '1:1').split(':'); return (+m[0] / (+m[1] || 1)) || 1; })();
+      const w0 = Math.round((+vs.width || 640) * sar), h0 = +vs.height || 360;
+      const W = Math.max(16, Math.min(GRAB_W, Math.round(w0 / 2) * 2)), H = Math.max(16, Math.round(W * h0 / w0 / 2) * 2);
+      const T = f.t0 + this.a0, d = 0.4 / this.fps;
+      const r = await this.decodeRange(T - d, T + d, W, H, false, false);
+      if (!r.n) return null;
+      let best = 0; for (let i = 1; i < r.n; i++) if (Math.abs(r.ts[i] - T) < Math.abs(r.ts[best] - T)) best = i;
+      return { t0: f.t0, w: W, h: H, data: r.rgba.slice(best * W * H * 4, (best + 1) * W * H * 4), type: r.types[best], full: [+vs.width, +vs.height] };
+    }
+    /** Packet list of the video stream (time, size, key frame): frame sizes and bitrate. Only reads the file, no decoding. */
+    async loadPackets() {
+      const ff = eng(), out = '/pk.csv';
+      await ff.call('ffprobe', { args: ['-v', 'error', '-select_streams', String(this.vs.index), '-show_entries', 'packet=pts,dts,size,flags', '-of', 'csv=p=0', this.mount.path, '-o', out] });
+      let raw; try { raw = await ff.call('read', { path: out }); } catch (e) { raw = new Uint8Array(0); }
+      ff.call('unlink', { path: out }).catch(() => { });
+      const tbm = String(this.vs.time_base || '1/1000').split('/'), tb = +tbm[0] / (+tbm[1] || 1);
+      const rows = [];
+      for (const l of new TextDecoder().decode(raw).split('\n')) {
+        const p = l.split(','); if (p.length < 4) continue;
+        const ts = p[0] !== 'N/A' ? +p[0] : +p[1]; if (!Number.isFinite(ts)) continue;
+        rows.push([ts * tb - this.a0, +p[2] || 0, p[3].indexOf('K') >= 0 ? 1 : 0]);
+      }
+      rows.sort((a, b) => a[0] - b[0]);
+      const n = rows.length, pk = { n, t: new Float64Array(n), size: new Uint32Array(n), key: new Uint8Array(n), type: new Uint8Array(n), cum: new Float64Array(n + 1), maxSize: 1, maxRate: 1 };
+      rows.forEach((r, i) => { pk.t[i] = r[0]; pk.size[i] = r[1]; pk.key[i] = r[2]; pk.cum[i + 1] = pk.cum[i] + r[1]; if (r[1] > pk.maxSize) pk.maxSize = r[1]; });
+      this.pk = pk;
+      for (let tt = 0; tt < this.dur; tt += 0.25) pk.maxRate = Math.max(pk.maxRate, this.rateAt(tt));
+      for (const c of this.chunks.values()) if (c.data) this.tagTypes(c);
+    }
+    /** Video bitrate (bit/s) over one second around axis time t, from the packet sizes. */
+    rateAt(t) {
+      const pk = this.pk; if (!pk || !pk.n) return 0;
+      const a = lowerBound(pk.t, t - 0.5), b = lowerBound(pk.t, t + 0.5);
+      return (pk.cum[b] - pk.cum[a]) * 8;
+    }
+    /** Packet index of the frame shown at axis time t (-1: none). */
+    packetAt(t) {
+      const pk = this.pk; if (!pk || !pk.n) return -1;
+      const i = lowerBound(pk.t, t + 1e-6) - 1;
+      return i >= 0 && t - pk.t[i] < 2 / this.fps + 1 ? i : -1;
+    }
+    /** Frame types (I/P/B) come from the decoder: copy them to the packets of chunk c. */
+    tagTypes(c) {
+      const pk = this.pk; if (!pk || !c.ft) return;
+      const tol = 0.4 / this.fps;
+      for (let i = 0; i < c.t.length; i++) {
+        const j = lowerBound(pk.t, c.t[i] - tol);
+        if (j < pk.n && Math.abs(pk.t[j] - c.t[i]) <= tol) pk.type[j] = c.ft[i];
+      }
+    }
+    /** HDR data of the first frame (mastering display, content light level, HDR10+, Dolby Vision). */
+    async loadHdr() {
+      const ff = eng(), out = '/hdr.json';
+      try {
+        await ff.call('ffprobe', { args: ['-v', 'error', '-select_streams', String(this.vs.index), '-read_intervals', '%+#1', '-show_frames', '-of', 'json', this.mount.path, '-o', out] });
+        const raw = await ff.call('read', { path: out }); ff.call('unlink', { path: out }).catch(() => { });
+        const j = JSON.parse(new TextDecoder().decode(raw)), fr = (j.frames || [])[0];
+        this.hdr = (fr && fr.side_data_list) || [];
+      } catch (e) { this.hdr = []; }
+      this.onInfo && this.onInfo();
+    }
+    /** Keep the decoded pictures of a range in chunk c (small pictures, brightness, squeezed columns). */
+    store(c, r) {
+      const { n, W: TW, H: TH, rgba } = r;
+      dropSprite(c);
+      c.t = new Float64Array(n); c.y = new Float32Array(n); c.ft = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        c.t[i] = r.ts[i] - this.a0; c.ft[i] = TYPE_CODE[r.types[i]] || 0;
+        let sum = 0;
+        for (let p = 0, o = i * TW * TH * 4; p < TW * TH; p++, o += 4) sum += 0.2126 * rgba[o] + 0.7152 * rgba[o + 1] + 0.0722 * rgba[o + 2];
+        c.y[i] = sum / (TW * TH * 255);
+      }
+      c.sprite = toCanvas(rgba, n, TW, TH); c.used = performance.now(); spriteBytes += n * TW * TH * 4; sprites.add(c); c.bytes = n * TW * TH * 4;
+      // for the zoomed-out view: each frame squeezed to one pixel column (average colour of every picture row); small, kept
+      const prof = new Uint8ClampedArray(n * TH * 4);
+      for (let i = 0; i < n; i++) for (let y = 0; y < TH; y++) {
+        let R = 0, G = 0, B = 0;
+        for (let x = 0, o = i * TW * TH * 4 + y * TW * 4; x < TW; x++, o += 4) { R += rgba[o]; G += rgba[o + 1]; B += rgba[o + 2]; }
+        const q = (i * TH + y) * 4; prof[q] = R / TW; prof[q + 1] = G / TW; prof[q + 2] = B / TW; prof[q + 3] = 255;
+      }
+      c.prof = prof;
+      // pictures kept for the zoomed-out view: one per calm stretch (new one when the picture changes, at least every 2 s)
+      const keep = [], keepOf = new Int32Array(n), PB = TH * 4;
+      for (let i = 0; i < n; i++) {
+        const j = keep.length ? keep[keep.length - 1] : -1;
+        if (j < 0 || c.t[i] - c.t[j] >= 2 || profDiff(prof, i * PB, prof, j * PB, PB) > 10) keep.push(i);
+        keepOf[i] = keep.length - 1;
+      }
+      const fbr = TW * TH * 4, kr = new Uint8ClampedArray(keep.length * fbr);
+      keep.forEach((i, m) => kr.set(rgba.subarray(i * fbr, (i + 1) * fbr), m * fbr));
+      c.keepOf = keepOf; c.keepSprite = toCanvas(kr, keep.length, TW, TH);
     }
     chunk(k) { let c = this.chunks.get(k); if (!c) { c = { k, data: false, sprite: null, prof: null, keepOf: null, keepSprite: null, t: null, y: null }; this.chunks.set(k, c); } return c; }
 
     /** Which chunk to decode next: visible ones first (with pictures when every frame is shown), then the rest in order. */
     pick() {
-      const w = this.want; if (!w) return -1;
+      const w = this.want; if (!w || this.noDecode) return -1;
       const k0 = Math.max(0, Math.floor(w.t0 / CHUNK)), k1 = Math.min(this.K - 1, Math.floor(w.t1 / CHUNK));
       const vis = []; for (let k = k0; k <= k1; k++) vis.push(k);
       const mid = (k0 + k1) / 2; vis.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
@@ -141,18 +256,39 @@
       if (engineBusy || this.closed || this.state === 'error') return;
       engineBusy = true;
       try {
-        if (this.state === 'new') { this.state = 'loading'; await this.init(); this.state = 'ready'; }
-        const k = this.pick();
-        if (k >= 0) { await this.decode(k); this.onUpdate && this.onUpdate(); }
+        if (this.state === 'new') { this.state = 'loading'; await this.init(); this.state = 'ready'; await this.loadHdr(); }
+        if (this.vs.codec_name === 'av1' && !this.wcChecked) { this.wcChecked = true; try { await this.wcCodec(); } catch (e) { this.noDecode = e.message; this.onUpdate && this.onUpdate(); } }
+        if (this.wantPk && !this.pk) {
+          try { await this.loadPackets(); } catch (e) { console.warn('Frame-Liste:', e); this.pk = { n: 0 }; }
+          this.onUpdate && this.onUpdate();
+        } else if (this.grabReq) {
+          const g = this.grabReq; this.grabReq = null; let img = null;
+          try { img = await this.grab(g.t); } catch (e) { console.warn('Messbild:', e); }
+          g.resolve(img);
+        } else {
+          const k = this.pick();
+          if (k >= 0) { await this.decode(k); this.onUpdate && this.onUpdate(); }
+        }
       } catch (e) {
         console.warn('Bildleiste:', e);
         this.state = 'error'; this.err = (e && e.message) || String(e);
         try { await eng().restart(); } catch (x) { }
         if (this.mount) this.mount = null;
+        if (this.grabReq) { this.grabReq.resolve(null); this.grabReq = null; }
         this.onUpdate && this.onUpdate();
       } finally { engineBusy = false; }
-      if (!this.closed && this.state !== 'error' && this.active && this.pick() >= 0) setTimeout(() => this.pump(), 0);
+      if (!this.closed && this.state !== 'error' && (this.grabReq || (this.wantPk && !this.pk) || (this.active && this.pick() >= 0))) setTimeout(() => this.pump(), 0);
     }
+    failed() { return this.state === 'error' || !!this.noDecode; }
+    errText() { return String(this.err || this.noDecode || '').split('\n')[0]; }
+    /** Ask for a large picture of the frame at axis time t (for the measuring instruments); an older request is dropped. */
+    requestGrab(t) {
+      if (this.grabReq) this.grabReq.resolve(null);
+      if (this.state === 'error' || this.noDecode) return Promise.resolve(null);
+      return new Promise((resolve) => { this.grabReq = { t, resolve }; this.pump(); });
+    }
+    /** Type letter (I, P, B …) of packet i; '' when not known yet. */
+    typeOf(i) { const pk = this.pk; if (!pk || i < 0) return ''; const ty = pk.type[i]; return ty ? TYPE_CHAR[ty] : pk.key[i] ? 'I' : ''; }
 
     /** Frame at axis time t (seconds): { c, i } or null; only from decoded chunks. */
     frameAt(t) {
@@ -186,7 +322,7 @@
       ctx.fillText(AA.t('Bild'), GUT / 2, ln.y + ln.h / 2 - 7);
       ctx.fillStyle = css.ink2; ctx.font = '10px ' + U.cssVar('--mono');
       const p = this.progress();
-      ctx.fillText(this.state === 'error' ? '!' : p < 1 ? Math.floor(p * 100) + ' %' : U.num(this.fps, this.fps % 1 ? 3 : 0) + ' fps', GUT / 2, ln.y + ln.h / 2 + 8);
+      ctx.fillText(this.failed() ? '!' : p < 1 ? Math.floor(p * 100) + ' %' : U.num(this.fps, this.fps % 1 ? 3 : 0) + ' fps', GUT / 2, ln.y + ln.h / 2 + 8);
       ctx.beginPath(); ctx.rect(GUT, ln.y, cw, ln.h - 1); ctx.clip();
       const t0 = v.start / sr, t1 = (v.start + cw * v.spp) / sr, x = (t) => GUT + (t * sr - v.start) / v.spp;
       const fpx = sr / this.fps / v.spp, detail = fpx >= DETAIL_PX;
@@ -194,8 +330,8 @@
       const ty = ln.y + 4, H = ln.h - 19, tw = Math.round(H * this.TW / this.TH);
       ctx.imageSmoothingEnabled = true;
       ctx.font = '10px ' + U.cssVar('--mono'); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      if (this.state === 'error') {
-        ctx.fillStyle = css.ink2; ctx.fillText(AA.t('Videobilder ließen sich nicht lesen: {e}', { e: this.err.split('\n')[0] }), GUT + 8, ln.y + ln.h / 2 + 4);
+      if (this.failed()) {
+        ctx.fillStyle = css.ink2; ctx.fillText(AA.t('Videobilder ließen sich nicht lesen: {e}', { e: this.errText() }), GUT + 8, ln.y + ln.h / 2 + 4);
       } else if (detail) {
         // every frame in its own box, from its time stamp to the next one
         for (let k = Math.max(0, Math.floor(t0 / CHUNK) - 1); k <= Math.min(this.K - 1, Math.floor(t1 / CHUNK)); k++) {
@@ -258,7 +394,7 @@
           ctx.fillStyle = css.line; ctx.fillRect(GUT + qa, ln.y + 1, 1, H2);
         }
       }
-      if (lumaOn && this.state !== 'error') this.drawLuma(ctx, ln, w, v, t0, t1, x);
+      if (lumaOn && !this.failed()) this.drawLuma(ctx, ln, w, v, t0, t1, x);
       ctx.restore();
     }
     drawLuma(ctx, ln, w, v, t0, t1, x) {
@@ -302,6 +438,81 @@
       }
       ctx.restore();
     }
+    /** Frames lane: every frame as a bar of its size (I red, P blue, B grey), with the bitrate over one second as a line. */
+    drawFrames(ctx, ln, w, v, css) {
+      const GUT = AA.Display.GUT, sr = this.doc.sr, cw = w - GUT, pk = this.pk;
+      this.wantPk = true;
+      const col = { I: U.cssVar('--bad') || '#d9534f', P: css.wave, B: css.ink2, '': css.wave2 || css.ink2 };
+      ctx.save();
+      ctx.fillStyle = css.lane2 || css.lane; ctx.fillRect(GUT, ln.y, cw, ln.h);
+      ctx.fillStyle = css.panel2; ctx.fillRect(0, ln.y, GUT - 1, ln.h);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = css.ink; ctx.font = '600 12px ' + U.cssVar('--font'); ctx.fillText(AA.t('Frames'), GUT / 2, ln.y + 16);
+      ctx.font = '10px ' + U.cssVar('--mono'); ctx.fillStyle = css.ink2;
+      ctx.beginPath(); ctx.rect(0, ln.y, w, ln.h - 1); ctx.clip();
+      if (!pk || !pk.n) {
+        ctx.textAlign = 'left';
+        ctx.fillText(pk === null && this.state === 'error' ? AA.t('Videobilder ließen sich nicht lesen: {e}', { e: this.errText() }) : !pk ? AA.t('Frame-Liste wird gelesen …') : AA.t('Keine Frame-Daten in der Datei'), GUT + 8, ln.y + ln.h / 2 + 4);
+        ctx.restore(); if (!pk) this.pump(); return;
+      }
+      const top = ln.y + 22, H = ln.h - 26, base = top + H;
+      const x = (t) => GUT + (t * sr - v.start) / v.spp, t0 = v.start / sr, t1 = (v.start + cw * v.spp) / sr;
+      // size scale (left, kB) with two dashed lines
+      const step = niceStep(pk.maxSize / 2.2);
+      ctx.strokeStyle = css.grid || css.line; ctx.setLineDash([2, 3]); ctx.textAlign = 'right';
+      for (let s = step; s <= pk.maxSize; s += step) {
+        const y = Math.round(base - s / pk.maxSize * H) + 0.5; if (y < top + 4) break;
+        ctx.beginPath(); ctx.moveTo(GUT, y); ctx.lineTo(w, y); ctx.stroke();
+        ctx.fillText(sizeText(s), GUT - 4, y + 3.5);
+      }
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.rect(GUT, ln.y, cw, ln.h - 1); ctx.clip();
+      const fpx = sr / this.fps / v.spp;
+      const i0 = Math.max(0, lowerBound(pk.t, t0 - 2)), i1 = Math.min(pk.n, lowerBound(pk.t, t1 + 1));
+      if (fpx >= 3) {
+        const gap = fpx > 8 ? 2 : 1;
+        for (let i = i0; i < i1; i++) {
+          const x0 = x(pk.t[i]), hh = Math.max(1, pk.size[i] / pk.maxSize * H), ty = this.typeOf(i);
+          ctx.fillStyle = col[ty] || col.P; ctx.fillRect(x0 + gap / 2, base - hh, Math.max(1, fpx - gap), hh);
+          if (fpx >= 14 && ty) { ctx.fillStyle = css.ink2; ctx.textAlign = 'center'; ctx.fillText(ty, x0 + fpx / 2, Math.max(top + 8, base - hh - 3)); }
+        }
+      } else {
+        // zoomed out: per pixel column the largest frame; red where a key frame lies in the column
+        const n = Math.ceil(cw), mx = new Float32Array(n), key = new Uint8Array(n);
+        for (let i = i0; i < i1; i++) {
+          const q = Math.floor(x(pk.t[i]) - GUT); if (q < 0 || q >= n) continue;
+          if (pk.size[i] > mx[q]) mx[q] = pk.size[i];
+          if (pk.key[i]) key[q] = 1;
+        }
+        ctx.fillStyle = col.P; ctx.globalAlpha = 0.75;
+        for (let q = 0; q < n; q++) if (mx[q] && !key[q]) { const hh = Math.max(1, mx[q] / pk.maxSize * H); ctx.fillRect(GUT + q, base - hh, 1, hh); }
+        ctx.globalAlpha = 1; ctx.fillStyle = col.I;
+        for (let q = 0; q < n; q++) if (key[q]) { const hh = Math.max(1, mx[q] / pk.maxSize * H); ctx.fillRect(GUT + q, base - hh, 1, hh); }
+      }
+      // bitrate over one second
+      ctx.strokeStyle = css.ink; ctx.lineWidth = 1.25; ctx.beginPath();
+      const stepPx = 2; let started = false;
+      for (let q = 0; q <= cw; q += stepPx) {
+        const t = (v.start + q * v.spp) / sr; if (t < 0 || t > this.dur) { started = false; continue; }
+        const y = base - this.rateAt(t) / pk.maxRate * H * 0.95;
+        if (started) ctx.lineTo(GUT + q, y); else { ctx.moveTo(GUT + q, y); started = true; }
+      }
+      ctx.stroke(); ctx.lineWidth = 1;
+      // legend (top right)
+      ctx.font = '11px ' + U.cssVar('--font'); ctx.textAlign = 'left';
+      const items = [['I', 'I'], ['P', 'P'], ['B', 'B']], lab = AA.t('Bitrate (1 s), max. {r}', { r: U.kbps(pk.maxRate) });
+      let lx = w - 12 - ctx.measureText(lab).width - 22 - items.length * 30;
+      for (const [k, txt] of items) { ctx.fillStyle = col[k]; ctx.fillRect(lx, ln.y + 6, 9, 9); ctx.fillStyle = css.ink2; ctx.fillText(txt, lx + 12, ln.y + 15); lx += 30; }
+      ctx.strokeStyle = css.ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(lx, ln.y + 10.5); ctx.lineTo(lx + 16, ln.y + 10.5); ctx.stroke();
+      ctx.fillStyle = css.ink2; ctx.fillText(lab, lx + 22, ln.y + 15);
+      ctx.restore();
+    }
+    /** Status bar text over the frames lane. */
+    framesHover(t) {
+      const i = this.packetAt(t); if (i < 0) return '';
+      const ty = this.typeOf(i);
+      return AA.t('Frame {n}', { n: i }) + (ty ? ' · ' + ty + '-Frame' : '') + ' · ' + sizeText(this.pk.size[i]) + ' · ' + AA.t('Bitrate {r}', { r: U.kbps(this.rateAt(this.pk.t[i])) });
+    }
     /** Text for the status bar when the mouse is over the strip at axis time t. */
     hoverText(t) {
       const f = this.frameAt(t); if (!f) return '';
@@ -333,6 +544,50 @@
     if (spriteBytes <= SPRITE_BUDGET) return;
     const all = [...sprites].sort((a, b) => a.used - b.used);
     for (const c of all) { if (spriteBytes <= SPRITE_BUDGET * 0.8) break; dropSprite(c); }
+  }
+
+  function sizeText(b) { return b < 1000 ? b + ' B' : U.num(b / 1000, b < 1e5 ? 1 : 0) + ' kB'; }
+  function niceStep(v) { const e = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1)))), m = v / e; return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * e; }
+  function lowerBound(a, v) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; }
+  /** Does this AV1 temporal unit carry a sequence header (then it starts with a key frame)? */
+  function hasSeqHeader(d) {
+    for (let o = 0; o < d.length;) {
+      const h = d[o], type = (h >> 3) & 15, ext = h & 4, hasSize = h & 2; o += 1 + (ext ? 1 : 0);
+      if (type === 1) return true;
+      if (!hasSize) return false;
+      let sz = 0; for (let k = 0; k < 8; k++) { const b = d[o++]; sz += (b & 127) * 2 ** (7 * k); if (!(b & 128)) break; }
+      o += sz;
+    }
+    return false;
+  }
+  /** Decode the frames of an IVF file (AV1) with the browser's decoder (WebCodecs); keep(t) picks the frames to keep. */
+  async function wcDecodeIvf(b, codec, W, H, keep) {
+    const out = []; if (!b || b.byteLength < 44) return out;
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const hl = dv.getUint16(6, true), rate = dv.getUint32(16, true) || 1, scale = dv.getUint32(20, true) || 1;
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    const keys = new Set(); let err = null, started = false;
+    const dec = new VideoDecoder({
+      output: (f) => { try { const t = f.timestamp / 1e6; if (keep(t)) { g.drawImage(f, 0, 0, W, H); out.push({ t, px: g.getImageData(0, 0, W, H).data, key: keys.has(f.timestamp) }); } } finally { f.close(); } },
+      error: (e) => { err = e; },
+    });
+    dec.configure({ codec, optimizeForLatency: true });
+    for (let o = hl; o + 12 <= b.byteLength && !err;) {
+      const sz = dv.getUint32(o, true), pts = dv.getUint32(o + 4, true) + dv.getInt32(o + 8, true) * 4294967296;
+      const data = b.subarray(o + 12, Math.min(b.byteLength, o + 12 + sz)), firstPk = o === hl; o += 12 + sz;
+      const key = hasSeqHeader(data) || (!started && firstPk);
+      if (!started && !key) continue;
+      started = true;
+      const ts = Math.round(pts * scale / rate * 1e6);
+      if (key) keys.add(ts);
+      dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: ts, data }));
+      while (dec.decodeQueueSize > 12 && !err) await new Promise(r => setTimeout(r, 2));
+    }
+    if (!err) { try { await dec.flush(); } catch (e) { err = e; } }
+    try { dec.close(); } catch (e) { }
+    if (err && !out.length) throw new Error(AA.t('Video-Codec {c} lässt sich hier nicht dekodieren', { c: 'AV1' }) + ': ' + (err.message || err));
+    return out.sort((a, b2) => a.t - b2.t);
   }
 
   AA.Film = Film;
