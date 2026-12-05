@@ -73,20 +73,33 @@
       trimSprites();
     }
     /** Frames with time stamps in S..E (file time, seconds) as RGBA pictures of W×H. first/last: open start/end. */
-    async decodeRange(S, E, W, H, first, last) {
-      return this.vs.codec_name === 'av1' ? this.decodeWC(S, E, W, H, first, last) : this.decodeFF(S, E, W, H, first, last);
+    /** yuv: also deliver the pictures as Y'CbCr straight from the decoder (r.yc[i] = {Y, Cb, Cr}, Y' 0..1 from
+        black to white, Cb/Cr ±0.5; values below black and above white are kept). For the measuring instruments. */
+    async decodeRange(S, E, W, H, first, last, yuv) {
+      return this.vs.codec_name === 'av1' ? this.decodeWC(S, E, W, H, first, last, yuv) : this.decodeFF(S, E, W, H, first, last, yuv);
     }
-    async decodeFF(S, E, W, H, first, last) {
+    /** Bit depth and range of the stream; yuv: false if the stream is not Y'CbCr (RGB sources keep the RGB path). */
+    yuvFormat() {
+      const pf = String(this.vs.pix_fmt || ''), m = pf.match(/p(9|10|12|14|16)(le|be)?$/), bits = m ? +m[1] : 8;
+      const full = /^yuvj/.test(pf) || this.vs.color_range === 'pc';
+      return { yuv: /^(yuv|nv|p0|p2|gray)/.test(pf), bits: bits > 8 ? Math.min(16, bits === 9 ? 10 : bits === 14 ? 16 : bits) : 8, full };
+    }
+    async decodeFF(S, E, W, H, first, last, yuv) {
+      const yf = yuv ? this.yuvFormat() : null; if (yf && !yf.yuv) yuv = false;
       const ff = eng();
       const trim = first && last ? '' : `trim=${first ? '' : 'start=' + S.toFixed(6)}${!first && !last ? ':' : ''}${last ? '' : 'end=' + E.toFixed(6)},`;
       const out = '/film.raw', fpsTol = 1.5 / this.fps;
+      // Y'CbCr: 4:4:4 in the bit depth of the stream, range unchanged (in_range = out_range), nothing clipped
+      const rg = yuv ? (yf.full ? 'pc' : 'tv') : '', ofmt = yuv ? 'yuv444p' + (yf.bits > 8 ? yf.bits + 'le' : '') : '';
+      const vf = yuv ? `${trim}scale=${W}:${H}:flags=area+accurate_rnd+full_chroma_int:in_range=${rg}:out_range=${rg},format=${ofmt},showinfo`
+        : `${trim}scale=${W}:${H}:flags=area+accurate_rnd+full_chroma_int:in_color_matrix=${this.swsMatrix()},format=rgb24,showinfo`;
       // seek a little before the range (demuxers land on a key frame at or before the point); trim cuts exactly
       for (const margin of [3, 12, null]) {
         const seek = first || margin == null ? 0 : S - this.fmtStart - margin;
         const args = ['-hide_banner', '-loglevel', 'info', '-copyts'];
         if (seek > 0) args.push('-ss', seek.toFixed(3), '-noaccurate_seek');
         args.push('-i', this.mount.path, '-map', '0:' + this.vs.index, '-an', '-sn', '-dn', '-vsync', 'passthrough',
-          '-vf', `${trim}scale=${W}:${H}:flags=area+accurate_rnd+full_chroma_int:in_color_matrix=${this.swsMatrix()},format=rgb24,showinfo`, '-f', 'rawvideo', '-y', out);
+          '-vf', vf, '-f', 'rawvideo', '-y', out);
         const r = await ff.exec(args);
         const ts = [], types = [];
         for (const l of r.logs || []) {
@@ -98,10 +111,19 @@
         ff.call('unlink', { path: out }).catch(() => { });
         // landed after the start of the range (inexact seeking, e.g. MPEG-TS): try again from further back
         if (seek > 0 && (!ts.length || ts[0] > S + fpsTol) && this.vStart < S) continue;
-        const fb = W * H * 3, n = Math.min(ts.length, Math.floor(raw.byteLength / fb));
+        const bps = yuv && yf.bits > 8 ? 2 : 1, fb = W * H * 3 * bps, n = Math.min(ts.length, Math.floor(raw.byteLength / fb));
         // nothing decoded although the video runs here: the codec cannot be decoded by this ffmpeg
         if (!n && (r.logs || []).some(l => /Error while decoding|Decoder .* not found|Conversion failed/.test(l)))
           throw new Error(AA.t('Video-Codec {c} lässt sich hier nicht dekodieren', { c: String(this.vs.codec_name || '?').toUpperCase() }));
+        if (yuv) {
+          const P = W * H, src = bps === 2 ? new Uint16Array(raw.buffer, raw.byteOffset, (raw.byteLength >> 1)) : raw, yc = [];
+          const rgba = new Uint8ClampedArray(n * P * 4), mat = AA.scopes.matrixOf(this.vs);
+          for (let i = 0; i < n; i++) {
+            const o = i * P * 3, c = ycNorm(src.subarray(o, o + P), src.subarray(o + P, o + 2 * P), src.subarray(o + 2 * P, o + 3 * P), yf.bits, yf.full);
+            yc.push(c); yccToRgba(c, mat, rgba.subarray(i * P * 4, (i + 1) * P * 4));
+          }
+          return { n, ts: ts.slice(0, n), types: types.slice(0, n), rgba, yc, W, H };
+        }
         const rgba = new Uint8ClampedArray(n * W * H * 4);
         for (let p = 0, q = 0, m = n * W * H; p < m; p++, q += 3) { const o = p * 4; rgba[o] = raw[q]; rgba[o + 1] = raw[q + 1]; rgba[o + 2] = raw[q + 2]; rgba[o + 3] = 255; }
         return { n, ts: ts.slice(0, n), types: types.slice(0, n), rgba, W, H };
@@ -113,7 +135,7 @@
         (white 253 instead of 255); accurate_rnd avoids further rounding errors. */
     swsMatrix() { return { '709': 'bt709', '601': 'bt601', '2020': 'bt2020' }[AA.scopes.matrixOf(this.vs)] || 'bt709'; }
     /** AV1 (not in this ffmpeg): ffmpeg only copies the packets into an IVF file, the browser decodes them (WebCodecs). */
-    async decodeWC(S, E, W, H, first, last) {
+    async decodeWC(S, E, W, H, first, last, yuv) {
       const ff = eng(), codec = await this.wcCodec(), fpsTol = 1.5 / this.fps;
       for (const margin of [3, 12, null]) {
         const seek = first || margin == null ? 0 : S - this.fmtStart - margin;
@@ -126,11 +148,11 @@
         try { ivf = await ff.call('read', { path: '/film.ivf' }); } catch (e) { ivf = new Uint8Array(0); }
         ff.call('unlink', { path: '/film.ivf' }).catch(() => { });
         const keep = (t) => (first || t >= S - 1e-6) && (last || t < E - 1e-6);
-        const fr = await wcDecodeIvf(ivf, codec, W, H, keep);
+        const fr = await wcDecodeIvf(ivf, codec, W, H, keep, yuv ? AA.scopes.matrixOf(this.vs) : null);
         if (seek > 0 && (!fr.length || fr[0].t > S + fpsTol) && this.vStart < S) continue;
         const n = fr.length, rgba = new Uint8ClampedArray(n * W * H * 4);
         fr.forEach((f, i) => rgba.set(f.px, i * W * H * 4));
-        return { n, ts: fr.map(f => f.t), types: fr.map(f => f.key ? 'I' : '?'), rgba, W, H };
+        return { n, ts: fr.map(f => f.t), types: fr.map(f => f.key ? 'I' : '?'), rgba, yc: yuv ? fr.map(f => f.yc || null) : undefined, W, H };
       }
       return { n: 0, ts: [], types: [], rgba: new Uint8ClampedArray(0), W, H };
     }
@@ -152,10 +174,11 @@
       const w0 = Math.round((+vs.width || 640) * sar), h0 = +vs.height || 360;
       const W = Math.max(16, Math.min(GRAB_W, Math.round(w0 / 2) * 2)), H = Math.max(16, Math.round(W * h0 / w0 / 2) * 2);
       const T = f.t0 + this.a0, d = 0.4 / this.fps;
-      const r = await this.decodeRange(T - d, T + d, W, H, false, false);
+      const r = await this.decodeRange(T - d, T + d, W, H, false, false, true);
       if (!r.n) return null;
       let best = 0; for (let i = 1; i < r.n; i++) if (Math.abs(r.ts[i] - T) < Math.abs(r.ts[best] - T)) best = i;
-      return { t0: f.t0, w: W, h: H, data: r.rgba.slice(best * W * H * 4, (best + 1) * W * H * 4), type: r.types[best], full: [+vs.width, +vs.height] };
+      // yc: Y'CbCr straight from the decoder (exact, below black / above white kept); without it the scopes compute back from RGB
+      return { t0: f.t0, w: W, h: H, data: r.rgba.slice(best * W * H * 4, (best + 1) * W * H * 4), yc: r.yc ? r.yc[best] || null : null, type: r.types[best], full: [+vs.width, +vs.height] };
     }
     /** Packet list of the video stream (time, size, key frame): frame sizes and bitrate. Only reads the file, no decoding. */
     async loadPackets() {
@@ -579,15 +602,22 @@
     return false;
   }
   /** Decode the frames of an IVF file (AV1) with the browser's decoder (WebCodecs); keep(t) picks the frames to keep. */
-  async function wcDecodeIvf(b, codec, W, H, keep) {
+  async function wcDecodeIvf(b, codec, W, H, keep, ycMat) {
     const out = []; if (!b || b.byteLength < 44) return out;
     const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
     const hl = dv.getUint16(6, true), rate = dv.getUint32(16, true) || 1, scale = dv.getUint32(20, true) || 1;
     const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });
     const g = cv.getContext('2d', { willReadFrequently: true });
-    const keys = new Set(); let err = null, started = false;
+    const keys = new Set(), pending = []; let err = null, started = false;
     const dec = new VideoDecoder({
-      output: (f) => { try { const t = f.timestamp / 1e6; if (keep(t)) { g.drawImage(f, 0, 0, W, H); out.push({ t, px: g.getImageData(0, 0, W, H).data, key: keys.has(f.timestamp) }); } } finally { f.close(); } },
+      output: (f) => {
+        const t = f.timestamp / 1e6;
+        if (!keep(t)) { f.close(); return; }
+        const key = keys.has(f.timestamp);
+        // measuring picture: the planes themselves (the browser's own RGB conversion is not exact everywhere)
+        if (ycMat) pending.push(frameYcc(f, W, H).then((yc) => { try { if (yc) { const px = new Uint8ClampedArray(W * H * 4); yccToRgba(yc, ycMat, px); out.push({ t, px, yc, key }); } else { g.drawImage(f, 0, 0, W, H); out.push({ t, px: g.getImageData(0, 0, W, H).data, key }); } } finally { f.close(); } }, () => { try { g.drawImage(f, 0, 0, W, H); out.push({ t, px: g.getImageData(0, 0, W, H).data, key }); } finally { f.close(); } }));
+        else { try { g.drawImage(f, 0, 0, W, H); out.push({ t, px: g.getImageData(0, 0, W, H).data, key }); } finally { f.close(); } }
+      },
       error: (e) => { err = e; },
     });
     dec.configure({ codec, optimizeForLatency: true });
@@ -603,9 +633,53 @@
       while (dec.decodeQueueSize > 12 && !err) await new Promise(r => setTimeout(r, 2));
     }
     if (!err) { try { await dec.flush(); } catch (e) { err = e; } }
+    await Promise.all(pending);
     try { dec.close(); } catch (e) { }
     if (err && !out.length) throw new Error(AA.t('Video-Codec {c} lässt sich hier nicht dekodieren', { c: 'AV1' }) + ': ' + (err.message || err));
     return out.sort((a, b2) => a.t - b2.t);
+  }
+
+  /* ---------- Y'CbCr for the measuring instruments ---------- */
+  /** Normalise 4:4:4 planes (codes of `bits` bits) to Y' 0..1 (black..white) and Cb/Cr ±0.5. Nothing is clipped. */
+  function ycNorm(y, u, v, bits, full) {
+    const n = y.length, Y = new Float32Array(n), Cb = new Float32Array(n), Cr = new Float32Array(n), s = Math.pow(2, bits - 8);
+    const y0 = full ? 0 : 16 * s, ys = full ? Math.pow(2, bits) - 1 : 219 * s, c0 = full ? Math.pow(2, bits - 1) : 128 * s, cs = full ? Math.pow(2, bits) - 1 : 224 * s;
+    for (let i = 0; i < n; i++) { Y[i] = (y[i] - y0) / ys; Cb[i] = (u[i] - c0) / cs; Cr[i] = (v[i] - c0) / cs; }
+    return { Y, Cb, Cr };
+  }
+  /** RGB picture (clipped to 0..255) from Y'CbCr with the given matrix ('709', '601', '2020'). */
+  function yccToRgba(c, mat, out) {
+    const [kr, kb] = { '709': [0.2126, 0.0722], '601': [0.299, 0.114], '2020': [0.2627, 0.0593] }[mat] || [0.2126, 0.0722], kg = 1 - kr - kb;
+    const n = c.Y.length;
+    for (let i = 0, o = 0; i < n; i++, o += 4) {
+      const y = c.Y[i], r = y + 2 * (1 - kr) * c.Cr[i], b = y + 2 * (1 - kb) * c.Cb[i], g = (y - kr * r - kb * b) / kg;
+      out[o] = r * 255 + 0.5; out[o + 1] = g * 255 + 0.5; out[o + 2] = b * 255 + 0.5; out[o + 3] = 255;
+    }
+    return out;
+  }
+  /** Y'CbCr of a WebCodecs VideoFrame, reduced to W×H by averaging (box filter). null if the pixel format is unknown. */
+  async function frameYcc(f, W, H) {
+    const fmt = String(f.format || ''), m = fmt.match(/^(I420|I422|I444)(A)?(P10|P12)?$/), nv = fmt === 'NV12';
+    if (!m && !nv) return null;
+    const bits = m && m[3] ? +m[3].slice(1) : 8, sx = nv || m[1] !== 'I444' ? 1 : 0, sy = nv || m[1] === 'I420' ? 1 : 0;
+    const vr = f.visibleRect || { x: 0, y: 0, width: f.codedWidth, height: f.codedHeight };
+    const buf = new Uint8Array(f.allocationSize()), lay = await f.copyTo(buf);
+    const arr = bits > 8 ? new Uint16Array(buf.buffer) : buf, div = bits > 8 ? 2 : 1;
+    const pl = lay.map(l => ({ o: l.offset / div, s: l.stride / div }));
+    const cs = f.colorSpace || {}, full = !!cs.fullRange;
+    const SW = vr.width, SH = vr.height, n = W * H, Yp = new Float64Array(n), Up = new Float64Array(n), Vp = new Float64Array(n), cnt = new Float64Array(n);
+    for (let y = 0; y < SH; y++) {
+      const oy = Math.min(H - 1, Math.floor(y * H / SH)), Y0 = pl[0].o + (y + vr.y) * pl[0].s, cy = (y + vr.y) >> sy;
+      for (let x = 0; x < SW; x++) {
+        const ox = Math.min(W - 1, Math.floor(x * W / SW)), q = oy * W + ox, cx = (x + vr.x) >> sx;
+        Yp[q] += arr[Y0 + x + vr.x];
+        if (nv) { const i = pl[1].o + cy * pl[1].s + 2 * cx; Up[q] += arr[i]; Vp[q] += arr[i + 1]; }
+        else { Up[q] += arr[pl[1].o + cy * pl[1].s + cx]; Vp[q] += arr[pl[2].o + cy * pl[2].s + cx]; }
+        cnt[q]++;
+      }
+    }
+    for (let q = 0; q < n; q++) { const c = cnt[q] || 1; Yp[q] /= c; Up[q] /= c; Vp[q] /= c; }
+    return ycNorm(Yp, Up, Vp, bits, full);
   }
 
   AA.Film = Film;

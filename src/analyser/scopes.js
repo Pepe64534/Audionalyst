@@ -1,6 +1,7 @@
 /* Measuring instruments for one video frame (the "Bild" tab): waveform monitor, vectorscope, histogram.
-   Input: an RGBA picture { w, h, data } (full-range RGB as the decoder delivers it) and the colour matrix of the file.
-   Luma and colour difference are computed back from RGB with that matrix, so 0 % is black (Y 16) and 100 % white (Y 235). */
+   Input: a picture { w, h, data (RGBA), yc } and the colour matrix of the file. yc = { Y, Cb, Cr } straight from the
+   decoder (Y' 0..1 = black..white, values below black and above white kept, e.g. Y 4 = −5.5 %, Y 250 = 106.8 %).
+   Without yc (small strip picture while playing) luma and colour difference are computed back from the RGB picture. */
 (function (AA) {
   'use strict';
   const U = AA.ui;
@@ -18,6 +19,7 @@
   }
   /** Y (0..1) and Cb, Cr (-0.5..0.5) of every pixel. */
   function ycc(img, mat) {
+    if (img.yc) return img.yc;
     const [kr, kb] = MAT[mat] || MAT['709'], kg = 1 - kr - kb, n = img.w * img.h, d = img.data;
     const Y = new Float32Array(n), Cb = new Float32Array(n), Cr = new Float32Array(n);
     for (let p = 0, o = 0; p < n; p++, o += 4) {
@@ -28,6 +30,8 @@
   }
   function tone(cnt, ref) { return cnt ? Math.min(1, Math.log1p(cnt) / Math.log1p(ref)) : 0; }
 
+  // waveform scale: −7 % .. 109 % like broadcast monitors, so levels below black and above white stay visible
+  const WLO = -0.07, WHI = 1.09, wy = (v) => (v - WLO) / (WHI - WLO);
   /** Waveform monitor. mode: 'luma' | 'rgb' (parade) | 'ycc' (parade Y, Cb, Cr). */
   function waveform(cv, img, mode, mat, comp) {
     const { ctx, w, h, dpr } = U.fitCanvas(cv);
@@ -35,7 +39,7 @@
     const ml = 34, mt = 8, mb = 8, mr = 6, pw = w - ml - mr, ph = h - mt - mb;
     const PW = Math.max(8, Math.round(pw * dpr)), PH = Math.max(8, Math.round(ph * dpr));
     const nsec = mode === 'luma' ? 1 : 3, gap = nsec > 1 ? Math.round(4 * dpr) : 0, SW = Math.floor((PW - gap * (nsec - 1)) / nsec);
-    const d = img.data, n = img.w * img.h, { Y, Cb, Cr } = comp || ycc(img, mat);
+    const d = img.data, n = img.w * img.h, { Y, Cb, Cr } = comp || ycc(img, mat), M = MAT[mat] || MAT['709'];
     const cols = mode === 'luma' ? [[130, 235, 170]] : mode === 'rgb' ? [[240, 90, 90], [90, 220, 120], [100, 150, 255]] : [[225, 225, 225], [100, 150, 255], [240, 90, 90]];
     const im = ctx.createImageData(PW, PH), out = im.data;
     for (let q = 0; q < out.length; q += 4) { out[q] = BG[0]; out[q + 1] = BG[1]; out[q + 2] = BG[2]; out[q + 3] = 255; }
@@ -46,9 +50,12 @@
         const x = p % img.w;
         let v;
         if (mode === 'luma') v = Y[p];
-        else if (mode === 'rgb') v = d[p * 4 + s] / 255;
+        else if (mode === 'rgb') {
+          if (img.yc) { const kr = M[0], kb = M[1], r = Y[p] + 2 * (1 - kr) * Cr[p], b = Y[p] + 2 * (1 - kb) * Cb[p]; v = s === 0 ? r : s === 2 ? b : (Y[p] - kr * r - kb * b) / (1 - kr - kb); }
+          else v = d[p * 4 + s] / 255;
+        }
         else v = s === 0 ? Y[p] : (s === 1 ? Cb[p] : Cr[p]) + 0.5;
-        const xs = Math.floor(x * SW / img.w), ys = PH - 1 - Math.round(Math.max(0, Math.min(1, v)) * (PH - 1));
+        const xs = Math.floor(x * SW / img.w), ys = PH - 1 - Math.round(Math.max(0, Math.min(1, wy(v))) * (PH - 1));
         cnt[ys * SW + xs]++;
       }
       const c = cols[s];
@@ -61,7 +68,7 @@
     ctx.putImageData(im, Math.round(ml * dpr), Math.round(mt * dpr));
     ctx.strokeStyle = GRID; ctx.lineWidth = 1; ctx.fillStyle = TXT; ctx.font = '10px ' + U.cssVar('--mono'); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (const pc of [0, 25, 50, 75, 100]) {
-      const y = Math.round(mt + (1 - pc / 100) * (ph - 1)) + 0.5;
+      const y = Math.round(mt + (1 - wy(pc / 100)) * (ph - 1)) + 0.5;
       ctx.beginPath(); ctx.moveTo(ml, y); ctx.lineTo(w - mr, y); ctx.stroke();
       ctx.fillText(pc + '%', ml - 4, y);
     }
