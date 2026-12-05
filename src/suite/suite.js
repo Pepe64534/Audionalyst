@@ -41,7 +41,19 @@
     if (!pvObs) pvObs = new ResizeObserver(es => es.forEach(e => drawPv(e.target)));
     pvObs.disconnect();
     $('homeTools').querySelectorAll('.pv').forEach(el => { drawPv(el); pvObs.observe(el); });
+    ttObs.observe($('homeTools')); evenText();
   }
+  // all text bars as high as the tallest one, so the pictures and text bars of all tiles line up
+  function evenText() {
+    const tt = [...$('homeTools').querySelectorAll('.tool .tt')];
+    tt.forEach(el => { el.style.minHeight = ''; });
+    const h = Math.max(0, ...tt.map(el => el.getBoundingClientRect().height));
+    if (h) tt.forEach(el => { el.style.minHeight = Math.ceil(h) + 'px'; });
+  }
+  // measured again whenever the width of the tiles changes (also when the start page becomes visible or the fonts arrive)
+  let ttW = -1;
+  const ttObs = new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w && w !== ttW) { ttW = w; evenText(); } });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ttW = -1; if ($('homeTools')) evenText(); });
   let pvObs = null;
   function drawPv(el) {
     const w = el.clientWidth, h = el.clientHeight;
