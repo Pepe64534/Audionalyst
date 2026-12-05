@@ -425,7 +425,7 @@ function parseSei(u8) {
   return res;
 }
 async function readFrame(job, k) {
-  const c = job.c, r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', `select='eq(n,${k})'`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', job.pix, 'dec.raw']);
+  const c = job.c, r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', `select='eq(n,${k})'`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', job.readPix || job.pix, 'dec.raw']);
   if (r.ret !== 0) return null;
   const d = await Engine.read('dec.raw'); await Engine.rm('dec.raw');
   const b = c.bits === 10 ? 2 : 1, cw = c.chroma === '444' ? 1 : 2, ch = c.chroma === '420' ? 2 : 1, ys = c.W * c.H, cs = (c.W / cw) * (c.H / ch);
@@ -445,7 +445,7 @@ async function motionCheck(job, rows, say, lossless) {
   if (m.kind === 'bar' || m.kind === 'scroll') {
     const y = ev(Math.round(m.obj(0).y)), cw = c.chroma === '444' ? 1 : 2, chH = c.chroma === '420' ? 1 : 2;
     const fsz = (W * 2 + 2 * (W / cw) * chH) * b;
-    const r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', `${sel},crop=${W}:2:0:${y}`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', job.pix, 'mot.raw']);
+    const r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', `${sel},crop=${W}:2:0:${y}`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', job.readPix || job.pix, 'mot.raw']);
     if (r.ret !== 0) { row(rows, 'bad', lab, () => T('Bildzeilen ließen sich nicht lesen', 'picture rows could not be read')); return; }
     const d = await Engine.read('mot.raw'); await Engine.rm('mot.raw');
     const A = b === 2 ? new Uint16Array(d.buffer, d.byteOffset, d.byteLength >> 1) : d, nOut = Math.floor(d.byteLength / fsz), R = 2 * m.v + 4;
@@ -494,7 +494,11 @@ async function gVerify(job, say, prog) {
   row(rows, v.codec === cd.name ? 'ok' : 'bad', () => 'Codec', () => `${v.codec}${prof} (${SOLL()} ${cd.name})`);
   row(rows, v.w === c.W && v.h === c.H ? 'ok' : 'bad', () => T('Auflösung', 'Resolution'), () => `${v.w}×${v.h} (${SOLL()} ${c.W}×${c.H})`);
   row(rows, Math.abs(v.fps - c.fps) < 0.01 ? 'ok' : 'bad', () => T('Bildrate', 'Frame rate'), () => `${nf(v.fps, 3)} (${SOLL()} ${nf(c.fps, 3)})`);
-  row(rows, v.pix === job.pix ? 'ok' : 'bad', () => T('Pixelformat (Bittiefe, Farbunterabtastung)', 'Pixel format (bit depth, chroma subsampling)'), () => `${v.pix} (${SOLL()} ${job.pix})`);
+  // equivalent decoder formats: full-range H.264/MPEG-2 is reported as yuvj…; ProRes 4444 always decodes to 12 bit
+  // (the 10-bit values are kept exactly, readFrame converts back). The code values are read in the matching format.
+  const pixEq = v.pix === job.pix || (c.rng === 'pc' && v.pix === job.pix.replace(/^yuv/, 'yuvj')) || (c.vc === 'prores' && c.chroma === '444' && v.pix === 'yuv444p12le');
+  job.readPix = /^yuvj/.test(v.pix) ? v.pix : job.pix;
+  row(rows, pixEq ? 'ok' : 'bad', () => T('Pixelformat (Bittiefe, Farbunterabtastung)', 'Pixel format (bit depth, chroma subsampling)'), () => `${v.pix} (${SOLL()} ${job.pix})`);
   row(rows, v.range === c.rng ? 'ok' : 'bad', () => T('Wertebereich', 'Range'), () => `${v.range || T('nicht gekennzeichnet', 'not flagged')} (${SOLL()} ${c.rng === 'tv' ? 'tv / limited' : 'pc / full'})`);
   const tg = job.tg, col = v.col || {}, colOk = col.mat === tg.mat && col.prim === tg.prim && col.trc === tg.trc;
   row(rows, colOk ? 'ok' : 'bad', () => T('Farbkennung (Matrix / Primärfarben / Übertragung)', 'Colour tags (matrix / primaries / transfer)'), () => `${col.mat || '–'} / ${col.prim || '–'} / ${col.trc || '–'} (${SOLL()} ${tg.mat} / ${tg.prim} / ${tg.trc})`);
@@ -528,7 +532,7 @@ async function gVerify(job, say, prog) {
   // code values of the patches: first and last frame (still) or first and a later frame (motion)
   const lossless = cd.lossless, tol = lossless ? 0 : c.vc === 'mpeg2' ? 2 : c.bits === 10 ? 3 : 1;
   const probes = job.pat.probes.filter(p => !inCnt(c, p) && (p.strict || lossless) && !p.mov);
-  const kLast = Math.max(0, job.N - 1), fmtOk = v.w === c.W && v.h === c.H && v.pix === job.pix;
+  const kLast = Math.max(0, job.N - 1), fmtOk = v.w === c.W && v.h === c.H && pixEq;
   if (!fmtOk) row(rows, 'bad', () => T('Codewerte und Bewegung', 'Code values and motion'), () => T('nicht prüfbar, weil Auflösung oder Pixelformat nicht stimmen (siehe oben)', 'cannot be checked because resolution or pixel format are wrong (see above)'));
   for (const [k, lab0] of fmtOk ? [[0, () => T('erstes Bild', 'first frame')], [kLast, () => T('letztes Bild', 'last frame')]] : []) {
     if (k === kLast && kLast === 0) break;
