@@ -7,6 +7,14 @@
 .center{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;min-height:0;background:var(--lane)}
 .side{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 
+/* ---- transport: play is the main button (round, in the signal colour) ---- */
+#bPlay{width:40px;height:40px;border-radius:50%;background:linear-gradient(180deg,color-mix(in srgb,var(--wave) 85%,#fff),color-mix(in srgb,var(--wave) 88%,#000));color:var(--onWave);box-shadow:0 0 0 1px var(--edge),var(--shSm),inset 0 1px 0 rgba(255,255,255,.35)}
+#bPlay:hover{filter:brightness(1.08)}
+#bPlay svg{width:20px;height:20px}
+#bPlay svg use[href="#i-play"]{transform:translateX(1px)}
+#bStart svg,#bStop svg{width:16px;height:16px}
+[data-skin=kontrast] #bPlay{background:var(--wave);box-shadow:none}
+
 /* ---- LCD ---- */
 .lcd{display:flex;align-items:center;gap:10px;height:42px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--lcd);color:var(--lcdInk);cursor:pointer;user-select:none}
 .lcd .meta{font:11px/1.2 var(--mono);color:var(--ink2);text-align:left}
