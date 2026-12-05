@@ -25,7 +25,7 @@
     'Einstellungen': 'Settings', 'Datei hinzufügen': 'Add file', 'Geöffnete Dateien': 'Open files', 'Ansicht': 'View', 'Signalansicht': 'Signal view',
     'Wellenform': 'Waveform', 'Beides': 'Both', 'Spektrogramm': 'Spectrogram', 'Amplitude': 'Amplitude', 'linear': 'linear',
     'Fenster': 'Window', 'Frequenz': 'Frequency', 'Bereich': 'Range', 'Farben': 'Colours', 'Spektral': 'Spectral', 'Grau': 'Grey', 'Rechteck': 'Rectangular',
-    'Audiodatei hierher ziehen': 'Drop an audio file here', 'Die Datei bleibt auf deinem Rechner. Dekodiert und gemessen wird lokal im Browser.': 'The file stays on your computer. Decoding and measuring happen locally in the browser.',
+    'Audio- oder Videodatei hierher ziehen': 'Drop an audio or video file here', 'Die Datei bleibt auf deinem Rechner. Dekodiert und gemessen wird lokal im Browser.': 'The file stays on your computer. Decoding and measuring happen locally in the browser.',
     'Datei öffnen': 'Open file', 'Cursor': 'Cursor', 'Maus': 'Mouse', 'Auswahl': 'Selection', 'Zoom': 'Zoom',
     'Info': 'Info', 'Messwerte': 'Measurements', 'Spektrum': 'Spectrum',
     'Clipping-Schwelle (dBFS)': 'Clipping threshold (dBFS)', 'Clipping: min. aufeinanderfolgende Samples': 'Clipping: min. consecutive samples',

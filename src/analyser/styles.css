@@ -169,3 +169,4 @@ body.dragging .drop,body.dragging .stage{outline:3px solid var(--wave);outline-o
 .pane .seg.sm button{height:24px;font-size:12px;padding:0 8px}
 .pane #picStats,.pane #picSrc{font-size:11.5px;margin-top:4px}
 .pane h3.tip{cursor:help;text-decoration:underline dotted;text-decoration-color:var(--ink3,var(--line));text-underline-offset:3px;width:max-content}
+.drop .fmts b{font-weight:600;color:var(--ink);margin-right:6px}
