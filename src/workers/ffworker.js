@@ -6,7 +6,9 @@ self.onmessage = async ({ data: { id, type, data } }) => {
     if (type === 'load') {
       if (data.coreText) { // offline single file: code and wasm come as data
         const url = URL.createObjectURL(new Blob([data.coreText], { type: 'text/javascript' }));
-        importScripts(url);
+        // WebKit/Safari: a worker on a file:// page may not load blob: URLs with importScripts ("Load failed").
+        // Then the code is run directly; it defines the same global createFFmpegCore.
+        try { importScripts(url); } catch (e) { (0, eval)(data.coreText); }
         core = await self.createFFmpegCore({ mainScriptUrlOrBlob: url + '#' + btoa(JSON.stringify({ wasmURL: '', workerURL: '' })), wasmBinary: data.wasmBinary });
       } else {
         importScripts(data.coreURL);
