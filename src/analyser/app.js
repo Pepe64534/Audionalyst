@@ -465,6 +465,7 @@
 
     // toolbar
     const fi = $('fileInput');
+    $('dzIcon').innerHTML = AA.logo.toolIcon('analyser', 76); // same symbol as on the start page
     $('bOpen').onclick = $('bOpen2').onclick = $('bAdd').onclick = () => fi.click();
     fi.onchange = () => { if (fi.files.length) addFiles([...fi.files]); fi.value = ''; };
     $('bPlay').onclick = togglePlay;

@@ -78,7 +78,8 @@
 .drop h1{font-size:28px;line-height:1.1;margin:10px 0 8px;text-wrap:balance}
 .drop p{color:var(--ink2);margin:0 0 18px}
 .drop .fmts{font:12px/1.6 var(--mono);color:var(--ink2);margin-top:16px}
-.drop svg.big{width:64px;height:64px;color:var(--wave)}
+.drop .dzicon{display:inline-block;width:76px;height:76px}
+.drop .dzicon svg{display:block}
 body.dragging .drop,body.dragging .stage{outline:3px solid var(--wave);outline-offset:-6px}
 
 @media (max-width:1250px){.main{grid-template-columns:210px minmax(0,1fr) 380px}}
