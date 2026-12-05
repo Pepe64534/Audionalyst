@@ -430,12 +430,25 @@ function toneAmp(get, on, bLen, f, SR) {
 }
 function peakIn(get, a, b) { let m = 0; for (let i = a; i < b; i++) { const v = Math.abs(get(i)); if (v > m) m = v; } return m; }
 
+// absolute = true: sample 0 of the result is time 0 of the file (as for the video frames with -copyts).
+// The time of the first decoded audio frame is read and the samples are shifted by exactly that amount.
+// (aresample first_pts does not do this reliably: offsets below its 0.1 s threshold were only re-stamped, not padded,
+// so an audio track starting e.g. 1 ms late in MP4 went unnoticed.)
 async function decodeAudio(job, absolute) {
-  const args = ['-hide_banner', '-y', ...(absolute ? ['-copyts'] : []), '-i', job.out, '-map', '0:a:0', ...(absolute ? ['-af', `aresample=${job.SR}:first_pts=0`] : []), '-f', 'f32le', 'dec.raw'];
-  const r = await Engine.exec(args);
+  let t0 = 0;
+  if (absolute) {
+    const p = await Engine.exec(['-hide_banner', '-copyts', '-i', job.out, '-map', '0:a:0', '-af', 'ashowinfo', '-frames:a', '1', '-f', 'null', '-']);
+    const m = p.log.match(/n:\s*0\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.e+-]+)/);
+    if (!m) throw new Error(T('Prüfung: Startzeit des Tons ließ sich nicht lesen.', 'Check: start time of the audio could not be read.'));
+    t0 = parseFloat(m[1]);
+  }
+  const r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:a:0', '-f', 'f32le', 'dec.raw']);
   if (r.ret !== 0) throw new Error(T('Prüfung: Ton ließ sich nicht decodieren.', 'Check: audio could not be decoded.') + '\n' + r.log.split('\n').slice(-5).join('\n'));
   const d = await Engine.read('dec.raw'); await Engine.rm('dec.raw');
-  return new Float32Array(d.buffer, d.byteOffset, Math.floor(d.byteLength / 4));
+  const x = new Float32Array(d.buffer, d.byteOffset, Math.floor(d.byteLength / 4)), C = job.C, k = Math.round(t0 * job.SR);
+  if (!absolute || k === 0) return x;
+  if (k > 0) { const y = new Float32Array(x.length + k * C); y.set(x, k * C); return y; }   // audio starts later: silence in front
+  return x.subarray(Math.min(x.length, -k * C));   // audio starts before 0: drop the part before 0
 }
 
 async function verify(job, prog, say) {

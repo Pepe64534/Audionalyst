@@ -257,6 +257,7 @@ function aBuild(c) {
     for (const ch of c.act) for (let i = 0; i < N; i++) buf[i * C + ch] = ref[i];
     Object.assign(exp, { btype: c.btype, ref, starts, onLen, offLen, ramp, base, genClip: clip });
   }
+  if (c.raw) return { buf };   // used by the check: the target signal without the codec-delay shift
   advance(buf, C, cd.D);
   const L2 = c.lay, brTxt = ['pcm', 'flac'].includes(c.codec) ? `${c.br}bit` : c.codec === 'truehd' ? '' : `${cd.perCh ? c.br * C : c.br}k`;
   const sigTxt = { sine: `sine_${c.freq}Hz_${c.lvl}dBFS`, noise: `${c.ntype}noise_${c.rms}dBFSrms${c.hp ? `_hp${c.hp}` : ''}${c.lp ? `_lp${c.lp}` : ''}${c.corr ? '_korr' : ''}`, sweep: `sweep_${c.f1}-${c.f2}Hz_${c.lvl}dBFS`, ident: `ident_${c.freq}Hz_${c.lvl}dBFS`, beeps: `beeps_${c.freq}Hz_${c.intv}s_${c.blen}ms_${c.lvl}dBFS${flTag(c.fl)}`, silence: 'silence',
@@ -428,7 +429,12 @@ async function verifyAudio(job, rows, prog, say, tolL) {
         fft(re, im); for (let k = 0; k < M2 / 2; k++) psd2[k] += re[k] * re[k] + im[k] * im[k];
       }
       const Lf = f => { const k0 = Math.max(1, Math.floor(f * Math.pow(2, -1 / 12) * M2 / SR)), k1 = Math.ceil(f * Math.pow(2, 1 / 12) * M2 / SR); let p = 0; for (let k = k0; k <= k1; k++) p += psd2[k]; return 10 * Math.log10(p / (k1 - k0 + 1) + 1e-300) + (e.ntype === 'pink' ? 10 * Math.log10(f) : 0); };
-      const att = f => (e.hp ? -10 * Math.log10(1 + Math.pow(e.hp / f, 8)) : 0) + (e.lp ? -10 * Math.log10(1 + Math.pow(f / e.lp, 8)) : 0);
+      // expected attenuation = response of exactly the digital filters used for generating (bilinear Butterworth biquads);
+      // near Nyquist this is steeper than the analog formula, which the original check used by mistake
+      const bqdB = (q, f) => { const w = 2 * Math.PI * f / SR, c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
+        const nr = q.b0 + q.b1 * c1 + q.b2 * c2, ni = -(q.b1 * s1 + q.b2 * s2), dr = 1 + q.a1 * c1 + q.a2 * c2, di = -(q.a1 * s1 + q.a2 * s2);
+        return 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di)); };
+      const att = f => BW4.reduce((a, Q) => a + (e.hp ? bqdB(biquad('hp', e.hp, Q, SR), f) : 0) + (e.lp ? bqdB(biquad('lp', e.lp, Q, SR), f) : 0), 0);
       const fRef = e.hp && e.lp ? Math.sqrt(e.hp * e.lp) : e.hp ? Math.min(e.hp * 4, SR / 4) : Math.max(e.lp / 4, 60);
       const pts = [];
       if (e.hp && e.hp / 2 >= 40) pts.push([() => T('Hochpass', 'High-pass'), e.hp / 2]);
@@ -477,8 +483,49 @@ async function verifyAudio(job, rows, prog, say, tolL) {
     let m = 0; for (let i = 0; i < x.length; i++) { const v = Math.abs(x[i]); if (v > m) m = v; }
     row(rows, m === 0 ? 'ok' : (dBv(m) < -100 ? 'warn' : 'bad'), () => T('Stille auf allen Kanälen', 'Silence on all channels'), () => (m === 0 ? T('digitale Stille (exakt 0)', 'digital silence (exactly 0)') : `max. ${fdB(dBv(m))}`));
   }
+  verifyRef(job, G, rows, nm);
   if (e.sig !== 'silence') silentCheck(rows, x, C, n, job.L, e.act, job.cd.lossless, c.codec);
   prog(1);
+}
+
+/* Sample-exact comparison with the target signal (rebuilt from the same settings).
+   Lossless: every sample must match within 1 LSB rounding; this also catches a time offset, inverted polarity,
+   a changed level or a swapped channel with a different signal.
+   Lossy: the start time is measured: noise by cross-correlation, sine/sweep by the envelope of the 10 ms fade-in
+   (a steady sine repeats every period, so its waveform alone cannot tell the offset). */
+function verifyRef(job, G, rows, nm) {
+  const e = job.exp, c = job.c, SR = job.SR, C = job.C, lossless = job.cd.lossless;
+  if (!['sine', 'sweep', 'noise', 'beeps', 'ident'].includes(e.sig) || !e.act.length) return;
+  // the noise floor of beeps was already compared and subtracted from the decoded signal by flVerify: compare the tones alone
+  const b = aBuild({ ...c, raw: true, fl: e.sig === 'beeps' && c.fl && c.fl.on ? { ...c.fl, on: false } : c.fl }).buf;
+  const bits = ['pcm', 'flac'].includes(c.codec) && String(c.br) === '16' ? 16 : 24, lsb = Math.pow(2, -(bits - 1));
+  for (const ch of e.act) {
+    const g = G(ch), R = i => (i >= 0 && i < e.N ? b[i * C + ch] : 0);
+    if (lossless) {
+      let md = 0, at = 0; for (let i = 0; i < e.N; i++) { const d = Math.abs(g(i) - R(i)); if (d > md) { md = d; at = i; } }
+      row(rows, md <= lsb * 1.01 ? 'ok' : 'bad', () => `${T('Deckungsgleich mit dem Soll-Signal', 'Identical to the target signal')} (${nm(ch)})`,
+        () => (md === 0 ? T('exakt, jedes Sample', 'exact, every sample') : md <= lsb * 1.01 ? T(`jedes Sample, max. ${nf(md / lsb, 2)} LSB Rundung (${bits} Bit)`, `every sample, max. ${nf(md / lsb, 2)} LSB rounding (${bits} bit)`)
+          : T(`weicht ab: max. ${nf(md / lsb, 0)} LSB bei ${nf(at / SR, 4)} s (${bits} Bit, Soll ≤ 1 LSB)`, `differs: max. ${nf(md / lsb, 0)} LSB at ${nf(at / SR, 4)} s (${bits} bit, target ≤ 1 LSB)`)));
+      continue;
+    }
+    const lfe = job.L.ch[ch] === 'LFE';
+    if ((lfe && !(e.sig === 'sine' && e.f <= 120)) || e.sig === 'beeps' || e.sig === 'ident') continue;   // beeps/ident: onset per tone is checked above
+    const MAXL = 1024; let lag = 0, tol;
+    if (e.sig === 'noise') {
+      const a = e.pre + e.fade + Math.round(SR * 0.1), L = Math.min(Math.round(SR * 0.1), e.N - a - MAXL);
+      let best = -Infinity; for (let l = -MAXL; l <= MAXL; l++) { let acc = 0; for (let k = 0; k < L; k++) acc += g(a + k + l) * R(a + k); if (acc > best) { best = acc; lag = l; } }
+      tol = 2;
+    } else {
+      const f0 = e.sig === 'sine' ? e.f : e.f1, P = Math.max(1, Math.round(SR / f0)), L = e.fade + 2 * P;
+      const env = (fn, a, n) => { const cs = new Float64Array(n + 1); for (let i = 0; i < n; i++) { const v = fn(a + i); cs[i + 1] = cs[i] + v * v; }
+        const o = new Float64Array(n); for (let i = 0; i < n; i++) { const lo = Math.max(0, i - (P >> 1)), hi = Math.min(n, lo + P); o[i] = Math.sqrt((cs[hi] - cs[lo]) / (hi - lo)); } return o; };
+      const m = env(R, e.pre - MAXL, L + 2 * MAXL), d = env(g, e.pre - 2 * MAXL, L + 4 * MAXL);
+      let best = Infinity; for (let l = -MAXL; l <= MAXL; l++) { let sse = 0; for (let k = MAXL; k < MAXL + L; k++) { const q = d[k + MAXL + l] - m[k]; sse += q * q; } if (sse < best) { best = sse; lag = l; } }
+      tol = lfe ? Math.round(SR / 1000) : 8;   // LFE: low-passed by the codec, 1 ms
+    }
+    row(rows, Math.abs(lag) <= tol ? 'ok' : 'bad', () => `${T('Signalbeginn zur Soll-Zeit', 'Signal start at target time')} (${nm(ch)})`,
+      () => T(`${lag} Samples (Toleranz ±${tol}, ${e.sig === 'noise' ? 'Kreuzkorrelation' : 'Hüllkurve der Einblendung'})`, `${lag} samples (tolerance ±${tol}, ${e.sig === 'noise' ? 'cross-correlation' : 'envelope of the fade-in'})`));
+  }
 }
 
 
@@ -488,9 +535,15 @@ function verifyBurst(job, x, n, C, rows, G, nm) {
   const e = job.exp, SR = job.SR, ref = e.ref, lossless = job.cd.lossless, tolL = lossless ? 0.1 : 0.5;
   const bits = job.c.codec === 'pcm' || job.c.codec === 'flac' || job.c.codec === 'truehd' ? (job.c.br === '16' ? 16 : 24) : 24;
   const rms = (g, a, b) => { let s = 0; for (let i = a; i < b; i++) { const v = g(i); s += v * v; } return Math.sqrt(s / Math.max(1, b - a)); };
-  const R = i => (i >= 0 && i < ref.length ? ref[i] : 0);
+  // lossy codecs cut off high frequencies (AAC, AC-3 … from about 15–18 kHz): noise is then compared up to 15 kHz,
+  // with exactly the same filter on the target and on the decoded signal
+  const band = !lossless && e.btype === 'noise' && SR / 2 > 16000;
+  const lpf = arr => { const y = Float64Array.from(arr); for (const Q of BW4) runBiquad(y, biquad('lp', 15000, Q, SR)); return y; };
+  const refB = band ? lpf(ref) : ref;
+  const R = i => (i >= 0 && i < refB.length ? refB[i] : 0);
   for (const ch of e.act) {
-    const g = G(ch);
+    let g = G(ch);
+    if (band) { const d = new Float64Array(e.N + 64); for (let i = 0; i < d.length; i++) d[i] = g(i); const f = lpf(d); g = i => (i >= 0 && i < f.length ? f[i] : 0); }
     if (lossless) {
       let md = 0; for (let i = 0; i < e.N; i++) { const d = Math.abs(g(i) - ref[i]); if (d > md) md = d; }
       const lsb = Math.pow(2, -(bits - 1));
@@ -511,7 +564,7 @@ function verifyBurst(job, x, n, C, rows, G, nm) {
     }
     const target = e.btype === 'noise' ? dBv(e.rms) : e.btype === 'shaped' ? dBv(peakIn(R, e.starts[0], e.starts[0] + e.onLen)) : dBv(e.A);
     const a = Math.min(...lv), b = Math.max(...lv);
-    row(rows, Math.abs(a - target) <= tolL && Math.abs(b - target) <= tolL ? 'ok' : 'bad', () => `${e.btype === 'noise' ? T('Burst-Pegel (RMS)', 'Burst level (RMS)') : T('Burst-Pegel (Spitze)', 'Burst level (peak)')} (${nm(ch)})`,
+    row(rows, Math.abs(a - target) <= tolL && Math.abs(b - target) <= tolL ? 'ok' : 'bad', () => `${e.btype === 'noise' ? T('Burst-Pegel (RMS)', 'Burst level (RMS)') + (band ? T(', verglichen bis 15 kHz', ', compared up to 15 kHz') : '') : T('Burst-Pegel (Spitze)', 'Burst level (peak)')} (${nm(ch)})`,
       () => `${fdB(a)} ${T('bis', 'to')} ${fdB(b)} (${SOLL()} ${fdB(target)} ±${nf(tolL, 1)})`);
     if (pv.length) {
       if (e.base) { const ra = Math.min(...pv), rb = Math.max(...pv), d = Math.max(Math.abs(dBv(ra)), Math.abs(dBv(rb)));

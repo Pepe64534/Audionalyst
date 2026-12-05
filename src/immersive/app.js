@@ -120,7 +120,9 @@ async function mCheck(name, data, src) {
 
   // 2. Spuren
   say(() => T('Prüfe: Spuren …', 'Checking: streams …'));
-  await Engine.write('m.in', data);
+  // read the E-AC-3 description before handing the bytes to the encoder: the hand-over moves (detaches) the buffer
+  let d3pre = null; try { d3pre = mp4Dec3(data); } catch (_) { d3pre = null; }
+  await Engine.write('m.in', data.slice());   // a copy: the original stays usable for the size and the save link
   const infoLog = (await Engine.exec(['-hide_banner', '-i', 'm.in'])).log;
   const inf = parseInfo(infoLog), a0 = inf.a[0], v = inf.v;
   const dm = infoLog.match(/Duration: (\d+):(\d+):([\d.]+)/), dur = dm ? +dm[1] * 3600 + +dm[2] * 60 + parseFloat(dm[3]) : NaN;
@@ -141,7 +143,7 @@ async function mCheck(name, data, src) {
 
   // 3. Atmos-Kennung
   if (a0 && a0.codec === 'eac3') {
-    const d3 = /^(mov|mp4|m4a|3gp|3g2|mj2)/.test((infoLog.match(/Input #0, ([\w,]+)/) || [])[1] || '') ? mp4Dec3(data) : undefined;
+    const d3 = /^(mov|mp4|m4a|3gp|3g2|mj2)/.test((infoLog.match(/Input #0, ([\w,]+)/) || [])[1] || '') ? d3pre : undefined;
     if (d3 === undefined) row(rows, 'warn', () => T('Atmos-Kennung', 'Atmos flag'), () => T('nur bei MP4/MOV auslesbar', 'only readable in MP4/MOV'));
     else if (!d3) row(rows, ref ? 'bad' : 'warn', () => T('Atmos-Kennung', 'Atmos flag'), () => T('E-AC-3-Beschreibung (dec3) nicht gefunden', 'E-AC-3 description (dec3) not found'));
     else row(rows, d3.joc ? 'ok' : ref ? 'bad' : 'warn', () => T('Atmos-Kennung', 'Atmos flag'), () => d3.joc ? T(`Dolby Atmos (JOC) gekennzeichnet, Komplexität ${d3.cplx}, ${d3.rate} kbit/s`, `Dolby Atmos (JOC) flagged, complexity ${d3.cplx}, ${d3.rate} kbit/s`) : T('kein Atmos gekennzeichnet (reines Dolby Digital Plus)', 'no Atmos flagged (plain Dolby Digital Plus)'));

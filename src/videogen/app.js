@@ -426,12 +426,64 @@ function parseSei(u8) {
 }
 async function readFrame(job, k) {
   const c = job.c, r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', `select='eq(n,${k})'`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', job.pix, 'dec.raw']);
-  if (r.ret !== 0) throw new Error(T('Prüfung: Bild ließ sich nicht decodieren.', 'Check: picture could not be decoded.'));
+  if (r.ret !== 0) return null;
   const d = await Engine.read('dec.raw'); await Engine.rm('dec.raw');
   const b = c.bits === 10 ? 2 : 1, cw = c.chroma === '444' ? 1 : 2, ch = c.chroma === '420' ? 2 : 1, ys = c.W * c.H, cs = (c.W / cw) * (c.H / ch);
   const arr = b === 2 ? new Uint16Array(d.buffer, d.byteOffset, d.byteLength >> 1) : d;
-  if (arr.length < ys + 2 * cs) throw new Error(T('Prüfung: decodiertes Bild zu klein.', 'Check: decoded picture too small.'));
+  if (arr.length < ys + 2 * cs) return null;   // frame missing or smaller than expected: reported by the caller
   return { get: (x, y) => { const ci = Math.floor(y / ch) * (c.W / cw) + Math.floor(x / cw); return [arr[y * c.W + x], arr[ys + ci], arr[ys + cs + ci]]; }, getY: (x, y) => arr[y * c.W + x] };
+}
+/* Motion over (nearly) every picture: a dropped, repeated or swapped frame or field moves the object away from where it belongs.
+   Bar / scroll: one picture row through the object is compared with the expected row from the pattern; the best horizontal shift must be 0.
+   Pendulum: the centre of the bright ball (from a picture reduced to 1/4) must be where the swing puts it. Interlaced: every field on its own. */
+async function motionCheck(job, rows, say, lossless) {
+  const c = job.c, m = job.pat.motion, P = job.pat.P, W = c.W, H = c.H, fpp = c.ilace ? 2 : 1;
+  const K = Math.max(1, Math.ceil(job.N / 600)), sel = `select='not(mod(n,${K}))'`;
+  say(() => T('Prüfe: Bewegung in jedem Bild …', 'Checking: motion in every picture …'));
+  const lab = () => T('Bewegung in jedem ', 'Motion in every ') + (c.ilace ? T('Halbbild', 'field') : T('Bild', 'frame')) + (K > 1 ? T(` (jedes ${K}. Bild)`, ` (every ${K}th frame)`) : '');
+  const bad = [], b = c.bits === 10 ? 2 : 1; let cnt = 0;
+  if (m.kind === 'bar' || m.kind === 'scroll') {
+    const y = ev(Math.round(m.obj(0).y)), cw = c.chroma === '444' ? 1 : 2, chH = c.chroma === '420' ? 1 : 2;
+    const fsz = (W * 2 + 2 * (W / cw) * chH) * b;
+    const r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', `${sel},crop=${W}:2:0:${y}`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', job.pix, 'mot.raw']);
+    if (r.ret !== 0) { row(rows, 'bad', lab, () => T('Bildzeilen ließen sich nicht lesen', 'picture rows could not be read')); return; }
+    const d = await Engine.read('mot.raw'); await Engine.rm('mot.raw');
+    const A = b === 2 ? new Uint16Array(d.buffer, d.byteOffset, d.byteLength >> 1) : d, nOut = Math.floor(d.byteLength / fsz), R = 2 * m.v + 4;
+    for (let i = 0; i < nOut; i++) {
+      const k = i * K, base = i * (fsz / b);
+      for (let f = 0; f < fpp; f++) {
+        const n = k * fpp + f, yy = y + (c.ilace ? f : 0), row0 = base + (c.ilace ? f : 0) * W, o = m.ex(n), pr = (yy + o.y) * P.w + o.x;
+        let best = Infinity, bs = 0, e0 = 0;
+        for (let sh = -R; sh <= R; sh++) { let e = 0, q = 0; for (let x = 0; x < W; x++) { const j = o.x + x + sh; if (j < 0 || j >= P.w) continue; e += Math.abs(A[row0 + x] - P.Y[pr + x + sh]); q++; } e /= Math.max(1, q); if (sh === 0) e0 = e; if (e < best - 1e-9) { best = e; bs = sh; } }
+        cnt++;
+        if (bs !== 0 || (lossless && e0 > 0)) bad.push(`${c.ilace ? T('Halbbild', 'field') : T('Bild', 'frame')} ${n}: ${bs !== 0 ? T(`um ${-bs} px versetzt`, `off by ${-bs} px`) : T('Werte weichen ab', 'values differ')}`);
+      }
+    }
+    if (nOut * K < job.N - K + 1) bad.push(T(`nur ${nOut} Bilder lesbar`, `only ${nOut} frames readable`));
+  } else {
+    // pendulum: region of the swing, reduced to 1/4 (area average keeps the centre of the ball)
+    const o0 = m.obj(0), rad = m.r, ys = [...Array(fpp * job.N).keys()].map(n => m.obj(n).y);
+    const y0 = Math.max(0, ev(Math.floor(Math.min(...ys) - rad - 8) & ~3)), y1 = Math.min(H, Math.ceil(Math.max(...ys) + rad + 8)), hh = (Math.ceil((y1 - y0) / 4) * 4);
+    const rh = Math.min(hh, H - y0) & ~3, sw = W / 4, sh2 = rh / 4;
+    const vf = c.ilace ? `${sel},crop=${W}:${rh}:0:${y0},separatefields,scale=${sw}:${sh2}:flags=area,format=gray` : `${sel},crop=${W}:${rh}:0:${y0},scale=${sw}:${sh2}:flags=area,format=gray`;
+    const r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', vf, '-fps_mode', 'passthrough', '-f', 'rawvideo', 'mot.raw']);
+    if (r.ret !== 0) { row(rows, 'bad', lab, () => T('Bilder ließen sich nicht lesen', 'pictures could not be read')); return; }
+    const d = await Engine.read('mot.raw'); await Engine.rm('mot.raw');
+    const fsz = sw * sh2, nOut = Math.floor(d.length / fsz);
+    for (let i = 0; i < nOut; i++) {
+      const k = Math.floor(i / fpp) * K, f = i % fpp, n = k * fpp + f, a = i * fsz;
+      const hist = new Uint32Array(256); for (let j = 0; j < fsz; j++) hist[d[a + j]]++;
+      let acc = 0, bg = 0; for (let v2 = 0; v2 < 256; v2++) { acc += hist[v2]; if (acc >= fsz / 2) { bg = v2; break; } }
+      let sx = 0, sy = 0, sw8 = 0; for (let yy = 0; yy < sh2; yy++) for (let x = 0; x < sw; x++) { const w8 = d[a + yy * sw + x] - bg - 2; if (w8 > 0) { sx += w8 * x; sy += w8 * yy; sw8 += w8; } }
+      cnt++;
+      const e = m.obj(n); if (!sw8) { bad.push(`${n}: ${T('Kugel fehlt', 'ball missing')}`); continue; }
+      const mx = (sx / sw8 + 0.5) * 4 - 0.5, my = y0 + (sy / sw8 + 0.5) * 4 - 0.5, dx = mx - e.x, dy = my - e.y;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 4) bad.push(`${c.ilace ? T('Halbbild', 'field') : T('Bild', 'frame')} ${n}: ${T('Kugel bei', 'ball at')} x ${Math.round(mx)}, y ${Math.round(my)} ${T('statt', 'instead of')} x ${Math.round(e.x)}, y ${Math.round(e.y)}`);
+    }
+    if (nOut < fpp * Math.ceil(job.N / K)) bad.push(T(`nur ${nOut} Bilder lesbar`, `only ${nOut} pictures readable`));
+  }
+  row(rows, bad.length ? 'bad' : 'ok', lab, () => (bad.length ? T(`${bad.length} von ${cnt} falsch – `, `${bad.length} of ${cnt} wrong – `) + bad.slice(0, 3).join('; ') + (bad.length > 3 ? ' …' : '')
+    : T(`${cnt} ${c.ilace ? 'Halbbilder' : 'Bilder'} geprüft, Objekt überall an der Soll-Position`, `${cnt} ${c.ilace ? 'fields' : 'frames'} checked, object at the target position in all of them`)));
 }
 async function gVerify(job, say, prog) {
   const c = job.c, rows = [], cd = VCODECS[c.vc], K = job.pat.K;
@@ -476,11 +528,13 @@ async function gVerify(job, say, prog) {
   // code values of the patches: first and last frame (still) or first and a later frame (motion)
   const lossless = cd.lossless, tol = lossless ? 0 : c.vc === 'mpeg2' ? 2 : c.bits === 10 ? 3 : 1;
   const probes = job.pat.probes.filter(p => !inCnt(c, p) && (p.strict || lossless) && !p.mov);
-  const kLast = Math.max(0, job.N - 1);
-  for (const [k, lab0] of [[0, () => T('erstes Bild', 'first frame')], [kLast, () => T('letztes Bild', 'last frame')]]) {
+  const kLast = Math.max(0, job.N - 1), fmtOk = v.w === c.W && v.h === c.H && v.pix === job.pix;
+  if (!fmtOk) row(rows, 'bad', () => T('Codewerte und Bewegung', 'Code values and motion'), () => T('nicht prüfbar, weil Auflösung oder Pixelformat nicht stimmen (siehe oben)', 'cannot be checked because resolution or pixel format are wrong (see above)'));
+  for (const [k, lab0] of fmtOk ? [[0, () => T('erstes Bild', 'first frame')], [kLast, () => T('letztes Bild', 'last frame')]] : []) {
     if (k === kLast && kLast === 0) break;
     say(() => T(`Prüfe: Codewerte (${lab0()}) …`, `Checking: code values (${lab0()}) …`));
     const F = await readFrame(job, k);
+    if (!F) { row(rows, 'bad', () => T(`Codewerte der Messfelder (${lab0()})`, `Code values of the patches (${lab0()})`), () => T(`Bild ${k} fehlt oder lässt sich nicht decodieren`, `frame ${k} is missing or cannot be decoded`)); continue; }
     let worst = 0, wname = '', cnt = 0;
     for (const p of probes) {
       const exp = K.enc(...p.rgb), got = F.get(p.x, p.y), dev = Math.max(...got.map((g, i) => Math.abs(g - exp[i])));
@@ -500,6 +554,7 @@ async function gVerify(job, say, prog) {
         : T(`${cnt} Messpunkt${cnt === 1 ? '' : 'e'}, max. Abweichung ${worst} Codewert${worst > 1 ? 'e' : ''} (${T('Toleranz', 'tolerance')} ±${tol}) – ${wname}`, `${cnt} measuring point${cnt === 1 ? '' : 's'}, max. deviation ${worst} code value${worst > 1 ? 's' : ''} (tolerance ±${tol}) – ${wname}`)));
     prog(k === 0 ? 0.7 : 0.95);
   }
+  if (fmtOk && job.pat.motion) await motionCheck(job, rows, say, lossless);
   if (!lossless && job.pat.probes.some(p => !p.strict)) row(rows, 'warn', () => T('Feinstrukturen (1-px-Linien)', 'Fine detail (1 px lines)'), () => T('werden nur bei verlustfreiem Codec (FFV1) bitgenau geprüft; verlustbehaftete Codecs glätten sie absichtlich', 'are only checked bit-exactly with a lossless codec (FFV1); lossy codecs smooth them on purpose'));
   return rows;
 }
