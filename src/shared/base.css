@@ -31,7 +31,12 @@ svg.i.f{fill:currentColor;stroke:none}
 .b.rec{color:var(--accent)}
 .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
 .grow{flex:1}
-select,input[type=number]{height:30px;border:1px solid var(--line);border-radius:6px;background:var(--btn);padding:0 6px;font-size:13px}
+select,input[type=number]{height:30px;border:1px solid var(--line);border-radius:6px;background-color:var(--btn);padding:0 6px;font-size:13px}
+/* Own drop-down arrow: browsers draw native selects differently (WebKit on Linux and older Safari ignore the
+   theme colours, which made dark-theme selects unreadable). With appearance:none every browser uses our colours. */
+select{-webkit-appearance:none;appearance:none;padding-right:24px;background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);background-position:calc(100% - 13px) 55%,calc(100% - 8px) 55%;background-size:5px 5px;background-repeat:no-repeat}
+select::-ms-expand{display:none}
+select option{background-color:var(--panel);color:var(--ink)}
 input[type=range]{accent-color:var(--wave)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--btn)}
 .seg button{height:28px;padding:0 10px;border:0;background:transparent;cursor:pointer;font-size:13px}

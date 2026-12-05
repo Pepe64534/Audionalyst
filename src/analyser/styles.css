@@ -65,7 +65,7 @@
 .ctog input{margin:0;accent-color:var(--wave)}
 .ctog i{font:600 11px/1.5 var(--mono);font-style:normal;padding:0 5px;border-radius:3px;color:var(--bg)}
 .ctog.t i{background:var(--focus)}.ctog.y i{background:var(--warn)}.ctog.f i{background:var(--good)}
-.ctog select{height:24px;font-size:12px;padding:0 4px}
+.ctog select{height:24px;font-size:12px;padding:0 20px 0 4px;background-position:calc(100% - 11px) 55%,calc(100% - 6px) 55%}
 .curvals{font-size:12.5px;color:var(--ink2);padding:3px 2px}
 .curvals:empty{display:none}
 .specCtl[hidden]{display:none}

@@ -204,8 +204,8 @@
 
   function summary(doc, a) {
     const p = doc.probe || {}, f = p.format || {}, own = doc.own || {};
-    const cont = own.container && !own.error ? own.container.replace(/ \(.*\)$/, '') : (f.format_name || '').split(',')[0].toUpperCase();
-    let codec = a ? (a.profile && a.codec_name === 'aac' ? 'AAC ' + a.profile : (own.codec && !own.error ? own.codec : a.codec_long_name || a.codec_name)) : t('keine Tonspur');
+    const cont = own.container && !own.error ? AA.T(own.container).replace(/ \(.*\)$/, '') : (f.format_name || '').split(',')[0].toUpperCase();
+    let codec = a ? (a.profile && a.codec_name === 'aac' ? 'AAC ' + a.profile : (own.codec && !own.error ? AA.T(own.codec) : a.codec_long_name || a.codec_name)) : t('keine Tonspur');
     if (a && /^pcm_/.test(a.codec_name)) codec = 'Linear PCM (' + (a.codec_name.replace('pcm_', '').replace(/^s/, '').replace(/le$/, ' LE').replace(/be$/, ' BE').replace(/^f/, 'Float ')) + ')';
     return cont + ' / ' + codec;
   }
