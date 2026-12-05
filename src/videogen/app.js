@@ -24,9 +24,16 @@ const PATS = [
   { g: () => T('Bewegung', 'Motion'), items: [
     ['bar', () => T('Bewegter Balken', 'Moving bar')],
     ['scroll', () => T('Lauftext (Ruckeln / Judder)', 'Scrolling text (judder)')],
-    ['pendel', () => T('Pendel (Bewegungsunschärfe)', 'Pendulum (motion blur)')]] }
+    ['pendel', () => T('Pendel (Bewegungsunschärfe)', 'Pendulum (motion blur)')]] },
+  { g: () => T('Local Dimming und Blooming (Mini-LED, OLED)', 'Local dimming and blooming (mini-LED, OLED)'), items: [
+    ['win', () => T('Weißfenster auf Schwarz (Fenstergröße wählbar)', 'White window on black (selectable size)')],
+    ['stars', () => T('Sternenhimmel (kleine helle Punkte)', 'Star field (small bright points)')],
+    ['halo', () => T('Halo und Schattendetails (Kreis, Untertitel)', 'Halo and shadow detail (circle, subtitle)')],
+    ['ansi', () => T('ANSI-Schachbrett (Kontrast im Bild)', 'ANSI checkerboard (in-picture contrast)')],
+    ['bloommove', () => T('Bewegtes Weißquadrat auf Schwarz (Zonen folgen)', 'Moving white square on black (zones follow)')]] }
 ];
-const MOTION = { bar: 1, scroll: 1, pendel: 1 };
+const MOTION = { bar: 1, scroll: 1, pendel: 1, bloommove: 1 };
+const WINS = [1, 2, 5, 10, 25, 50, 100];
 const RES = [['720x576', 'SD 720 × 576 (PAL)'], ['720x480', 'SD 720 × 480 (NTSC)'], ['1280x720', 'HD 1280 × 720'], ['1920x1080', 'Full HD 1920 × 1080'], ['3840x2160', () => T('UHD 3840 × 2160 (langsam)', 'UHD 3840 × 2160 (slow)')]];
 const FPS = [['24000/1001', '23,976'], ['24/1', '24'], ['25/1', '25'], ['30000/1001', '29,97'], ['30/1', '30'], ['48/1', '48'], ['50/1', '50'], ['60000/1001', '59,94'], ['60/1', '60'], ['100/1', '100'], ['120000/1001', '119,88'], ['120/1', '120']];
 const DYN = [['sdr', 'SDR'], ['pq', 'HDR10 (PQ)'], ['hlg', 'HLG']];
@@ -47,7 +54,7 @@ function gCfg() {
   const [W, H] = $('g_res').value.split('x').map(Number), [fn, fd] = $('g_fps').value.split('/').map(Number);
   return { pat: $('g_pat').value, W, H, fn, fd, fps: fn / fd, ilace: $('g_scan').value === 'i', dur: parseFloat($('g_dur').value),
     dyn: $('g_dyn').value, cs: $('g_cs').value, rng: $('g_rng').value, vc: $('g_vc').value, bits: Number($('g_bits').value), chroma: $('g_chroma').value,
-    cont: $('g_cont').value, speed: Math.round(parseFloat($('g_speed').value)), per: parseFloat($('g_per').value), cnt: $('g_cnt').checked,
+    cont: $('g_cont').value, speed: Math.round(parseFloat($('g_speed').value)), win: Number($('g_win').value) || 10, per: parseFloat($('g_per').value), cnt: $('g_cnt').checked,
     md: $('g_md').value, cll: Math.round(parseFloat($('g_cll').value)), fall: Math.round(parseFloat($('g_fall').value)) };
 }
 function fill(id, items, keep = true) {
@@ -60,7 +67,7 @@ function fillAll() {
   sel.innerHTML = PATS.map(gr => `<optgroup label="${esc(gr.g())}">${gr.items.map(([v, l]) => `<option value="${v}">${esc(l())}</option>`).join('')}</optgroup>`).join('');
   sel.value = old;
   const first = !$('g_res').value;
-  fill('g_res', RES); fill('g_fps', FPS);
+  fill('g_res', RES); fill('g_fps', FPS); if (!$('g_win').value) { fill('g_win', WINS.map(v => [String(v), `${v} %`])); $('g_win').value = '10'; }
   if (first) { $('g_res').value = '1920x1080'; $('g_fps').value = '25/1'; } fill('g_dyn', DYN); fill('g_cs', CS); fill('g_rng', RNG); fill('g_cont', CONTS);
   fill('g_md', Object.entries(MD).map(([k, m]) => [k, m.l]));
   fill('g_scan', [['p', () => T('Vollbilder (progressiv)', 'Progressive')], ['i', () => T('Halbbilder (interlaced, oberes zuerst)', 'Interlaced (top field first)')]]);
@@ -171,6 +178,16 @@ const pct = v => `${Math.round(v * 1000) / 10} %`;
    Each returns { P (raw picture, may be larger than the frame for motion), probes, motion } where
    probes = [{ x, y, rgb, name, strict }] in frame coordinates of frame 0, and motion describes the crop window. */
 function barLevel(c) { return c.dyn === 'pq' ? 0.58 : 0.75; }   // BT.2111: 58 % (PQ) / 75 % (HLG) bars
+// bright objects in the blooming tests: full white (SDR, HLG peak) or 1000 cd/m² with PQ (matches the usual MaxCLL)
+const PQ1000 = (() => { const m1 = 0.1593017578125, m2 = 78.84375, c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875, y = Math.pow(1000 / 10000, m1); return Math.pow((c1 + c2 * y) / (1 + c3 * y), m2); })();
+function hiLv(c) { return c.dyn === 'pq' ? PQ1000 : 1; }
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// horizontal motion over a strip [background W | object BW | background W]; the object enters at the left edge in frame 0
+function slide(W, BW, yc, v, objRgb, bgRgb) {
+  const m = { kind: 'bar', BW, W, v, ex: n => ({ x: W + BW - ((n * v + BW) % (W + BW)), y: 0 }), expr: { x: `${W + BW}-mod(n*${v}+${BW},${W + BW})`, y: '0' },
+    obj: n => ({ x: ((n * v + BW) % (W + BW)) - BW + BW / 2, y: yc }), objRgb, bgRgb, r: BW / 2, bgAt: o => ({ x: (o.x + W / 2 + W) % W, y: yc }) };
+  return m;
+}
 function makePattern(c) {
   const W = c.W, H = c.H, L = barLevel(c), hdr = c.dyn !== 'sdr', probes = [];
   const pr = (x, y, rgb, name, strict = true) => probes.push({ x: ev(Math.round(x)), y: ev(Math.round(y)), rgb, name, strict });
@@ -278,11 +295,67 @@ function makePattern(c) {
       break;
     }
     case 'bar': {
-      // strip [background W | bar BW | background W]; the window shows the bar at x = mod(n·v, W+BW) − BW
+      // strip [background W | bar BW | background W]; the window shows the bar at x = mod(n·v + BW, W+BW) − BW,
+      // so the bar starts at the left edge and is already fully visible in frame 0
       const BW = ev(Math.max(16, Math.round(W / 48))), lv = hdr ? L : 1, bgv = 0.1;
       P = plane(c, 2 * W + BW, H); D = painter(c, P); D.rect(0, 0, P.w, H, grey(bgv)); D.rect(W, 0, W + BW, H, grey(lv));
-      motion = { kind: 'bar', BW, W, v: c.speed, ex: n => ({ x: W + BW - ((n * c.speed) % (W + BW)), y: 0 }), expr: { x: `${W + BW}-mod(n*${c.speed},${W + BW})`, y: '0' },
-        obj: n => ({ x: ((n * c.speed) % (W + BW)) - BW + BW / 2, y: H / 2 }), objRgb: grey(lv), bgRgb: grey(bgv), r: BW / 2, bgAt: o => ({ x: (o.x + W / 2 + W) % W, y: H / 2 }) };
+      motion = slide(W, BW, H / 2, c.speed, grey(lv), grey(bgv));
+      break;
+    }
+    case 'bloommove': {
+      // a bright square on black, moving like the bar: shows how the dimming zones follow (trails, zone jumps)
+      const S = ev(Math.max(16, Math.round(H / 8))), lv = hiLv(c), y0 = ev(Math.round((H - S) / 2));
+      P = plane(c, 2 * W + S, H); D = painter(c, P); D.rect(0, 0, P.w, H, grey(0)); D.rect(W, y0, W + S, y0 + S, grey(lv));
+      motion = slide(W, S, y0 + S / 2, c.speed, grey(lv), grey(0));
+      pr(W * 0.75, H * 0.12, grey(0), nm('Schwarz 0 %', 'Black 0 %'));
+      break;
+    }
+    case 'win': {
+      // window with the aspect ratio of the picture, covering win % of the area, on black (APL, ABL, blooming)
+      const f = Math.min(1, Math.max(0.01, c.win / 100)), lv = hiLv(c), w = ev(Math.round(W * Math.sqrt(f))), h = ev(Math.round(H * Math.sqrt(f))), x0 = ev(Math.round((W - w) / 2)), y0 = ev(Math.round((H - h) / 2));
+      D.rect(0, 0, W, H, grey(0)); D.rect(x0, y0, x0 + w, y0 + h, grey(lv));
+      pr(W / 2, H / 2, grey(lv), nm(`Fenster ${c.win} %`, `Window ${c.win} %`));
+      if (f < 1) pr(W * 0.03, H * 0.06, grey(0), nm('Schwarz 0 %', 'Black 0 %'));
+      break;
+    }
+    case 'stars': {
+      // star field: bright points of 2 to 16 px on black, spread evenly but at random (fixed seed: every file is the same)
+      const lv = hiLv(c), rnd = mulberry(20261205), sizes = [2, 2, 2, 2, 4, 4, 4, 6, 8, 12], n = Math.round(W * H / 9000);
+      const keep = [[W / 2, H / 2, 48], [W * 0.25, H * 0.5, 40]];   // the measuring spots stay free of other stars
+      D.rect(0, 0, W, H, grey(0));
+      for (let i = 0; i < n; i++) {
+        const s = sizes[Math.floor(rnd() * sizes.length)], x = ev(Math.floor(rnd() * (W - s))), y = ev(Math.floor(rnd() * (H - s)));
+        if (keep.some(([kx, ky, r]) => Math.abs(x - kx) < r && Math.abs(y - ky) < r)) continue;
+        D.rect(x, y, x + s, y + s, grey(lv));
+      }
+      const s = 16, x = ev(W / 2) - s / 2, y = ev(H / 2) - s / 2; D.rect(x, y, x + s, y + s, grey(lv));
+      pr(W / 2, H / 2, grey(lv), nm('Stern 16 px', 'Star 16 px')); pr(W * 0.25, H * 0.5, grey(0), nm('Schwarz zwischen den Sternen', 'Black between the stars'));
+      break;
+    }
+    case 'halo': {
+      // bright circle and subtitle on black; the same near-black patches right next to the circle and far away at the edge
+      const lv = hiLv(c), rad = ev(Math.round(H / 12)), cx = ev(W / 2), cy = ev(Math.round(H * 0.42)), ps = ev(Math.round(H / 14)), gap = ev(Math.round(H / 24));
+      D.rect(0, 0, W, H, grey(0));
+      D.fn(cx - rad - 2, cy - rad - 2, cx + rad + 2, cy + rad + 2, (x, y) => (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= rad ? grey(lv) : null));
+      pr(cx, cy, grey(lv), nm('Heller Kreis', 'Bright circle'));
+      const lvls = [0.02, 0.05, 0.1], near = cx + rad + gap, far = ev(Math.round(W * 0.04)), ys = i => ev(Math.round(cy - ps * 1.5 - ps * 0.25 + i * ps * 1.25));
+      lvls.forEach((v, i) => {
+        D.rect(near, ys(i), near + ps, ys(i) + ps, grey(v)); D.rect(far, ys(i), far + ps, ys(i) + ps, grey(v));
+        pr(near + ps / 2, ys(i) + ps / 2, grey(v), nm(`${v * 100} % neben dem Kreis`, `${v * 100} % next to the circle`));
+        pr(far + ps / 2, ys(i) + ps / 2, grey(v), nm(`${v * 100} % am Rand`, `${v * 100} % at the edge`));
+      });
+      D.text(T('Untertitel: weißer Text auf Schwarz', 'Subtitle: white text on black'), W / 2, H * 0.8, ev(Math.round(H / 18)), grey(lv), 'center');
+      pr(W * 0.5, H * 0.08, grey(0), nm('Schwarz 0 %', 'Black 0 %'));
+      break;
+    }
+    case 'ansi': {
+      // ANSI checkerboard: 4 × 4 fields, white top left; contrast = mean of the white fields / mean of the black fields
+      const lv = hiLv(c);
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+        const x0 = ev(Math.round(i * W / 4)), x1 = i === 3 ? W : ev(Math.round((i + 1) * W / 4)), y0 = ev(Math.round(j * H / 4)), y1 = j === 3 ? H : ev(Math.round((j + 1) * H / 4)), v = (i + j) % 2 ? 0 : lv;
+        D.rect(x0, y0, x1, y1, grey(v));
+        if (j === 1 && i < 2) pr((x0 + x1) / 2, (y0 + y1) / 2, grey(v), v ? nm('Weißes Feld', 'White field') : nm('Schwarzes Feld', 'Black field'));
+      }
       break;
     }
     case 'scroll': {
@@ -326,21 +399,42 @@ function gPreview(c) {
     try { pv = { c, ...makePattern(c) }; drawPreview(); } catch (e) { console.error(e); }
   }, 120);
 }
+let anim = 0;
 function drawPreview() {
+  cancelAnimationFrame(anim); anim = 0;
   if (!pv) return;
   const { c, P, motion, K } = pv, cv = $('g_canvas'), box = cv.parentNode, w = Math.max(200, box.clientWidth || 480), h = Math.round(w * c.H / c.W), dpr = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px';
-  const g = cv.getContext('2d'), img = g.createImageData(cv.width, cv.height), d = img.data, o = motion ? motion.ex(0) : { x: 0, y: 0 };
-  const sx = c.W / cv.width, sy = c.H / cv.height, hdr = c.dyn !== 'sdr';
-  for (let j = 0; j < cv.height; j++) for (let i = 0; i < cv.width; i++) {
-    const X = Math.min(P.w - 1, Math.floor(i * sx) + o.x), Y = Math.min(P.h - 1, Math.floor(j * sy) + o.y), k = Y * P.w + X;
-    const rgb = K.dec(P.Y[k], P.U[k], P.V[k]), q = (j * cv.width + i) * 4;
-    for (let m = 0; m < 3; m++) d[q + m] = Math.max(0, Math.min(255, Math.round(rgb[m] * (hdr ? 1 / Math.max(0.58, barLevel(c)) * 0.75 : 1) * 255)));
+  // the whole raw picture at preview scale (for motion tests it is larger than the frame; the animation moves a window over it)
+  const sx = c.W / cv.width, sy = c.H / cv.height, hdr = c.dyn !== 'sdr', ow = Math.ceil(P.w / sx), oh = Math.ceil(P.h / sy);
+  const off = motion ? document.createElement('canvas') : cv; off.width = motion ? ow : cv.width; off.height = motion ? oh : cv.height;
+  const g0 = off.getContext('2d'), img = g0.createImageData(off.width, off.height), d = img.data, gain = hdr ? 1 / Math.max(0.58, barLevel(c)) * 0.75 : 1;
+  for (let j = 0; j < off.height; j++) for (let i = 0; i < off.width; i++) {
+    const X = Math.min(P.w - 1, Math.floor(i * sx)), Y = Math.min(P.h - 1, Math.floor(j * sy)), k = Y * P.w + X;
+    const rgb = K.dec(P.Y[k], P.U[k], P.V[k]), q = (j * off.width + i) * 4;
+    for (let m = 0; m < 3; m++) d[q + m] = Math.max(0, Math.min(255, Math.round(rgb[m] * gain * 255)));
     d[q + 3] = 255;
   }
-  g.putImageData(img, 0, 0);
-  if (c.cnt) { const b = cntBox(c), k = cv.width / c.W; g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(b.x0 * k, b.y0 * k, (b.x1 - b.x0) * k, (b.y1 - b.y0) * k); g.fillStyle = '#ddd'; g.font = `${b.fs * k}px VGMono, monospace`; g.textBaseline = 'top';
-    g.fillText('00:00:00:00', (b.x0 + b.fs * 0.5) * k, (b.y0 + 6) * k); g.fillText('Frame 0', (b.x0 + b.fs * 0.5) * k, (b.y0 + 6 + b.fs * 1.4) * k); }
+  g0.putImageData(img, 0, 0);
+  const g = cv.getContext('2d'), fpp = c.ilace ? 2 : 1, N = Math.max(1, Math.round(c.dur * c.fps)), fr = Math.max(1, Math.round(c.fps));
+  const overlay = (f) => {
+    if (!c.cnt) return;
+    const b = cntBox(c), k = cv.width / c.W, p2 = v => String(v).padStart(2, '0'), s = Math.floor(f / fr);
+    g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(b.x0 * k, b.y0 * k, (b.x1 - b.x0) * k, (b.y1 - b.y0) * k); g.fillStyle = '#ddd'; g.font = `${b.fs * k}px VGMono, monospace`; g.textBaseline = 'top';
+    g.fillText(`${p2(Math.floor(s / 3600))}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}:${p2(f % fr)}`, (b.x0 + b.fs * 0.5) * k, (b.y0 + 6) * k); g.fillText('Frame ' + f, (b.x0 + b.fs * 0.5) * k, (b.y0 + 6 + b.fs * 1.4) * k);
+  };
+  if (!motion) { overlay(0); }
+  else {
+    // play the motion in real time at the chosen frame rate (frame 0 only, if the system asks for reduced motion)
+    g.imageSmoothingEnabled = false;
+    const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, t0 = performance.now();
+    const step = () => {
+      const f = still ? 0 : Math.floor((performance.now() - t0) / 1000 * c.fps) % N, o = motion.ex(f * fpp);
+      g.drawImage(off, o.x / sx, o.y / sy, cv.width, cv.height, 0, 0, cv.width, cv.height); overlay(f);
+      if (!still && cv.offsetParent && pv && pv.c === c) anim = requestAnimationFrame(step);
+    };
+    step();
+  }
   // table of target values
   const pfx = c.bits === 10 ? 10 : 8;
   const rows = pv.probes.filter(p => !inCnt(c, p)).map(p => { const k = K.enc(...p.rgb), sw = K.dec(...k).map(v => Math.max(0, Math.min(255, Math.round(v * 255))));
@@ -425,7 +519,7 @@ function parseSei(u8) {
   return res;
 }
 async function readFrame(job, k) {
-  const c = job.c, r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', `select='eq(n,${k})'`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', job.pix, 'dec.raw']);
+  const c = job.c, r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', `select='eq(n,${k})'`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', job.readPix || job.pix, 'dec.raw']);
   if (r.ret !== 0) return null;
   const d = await Engine.read('dec.raw'); await Engine.rm('dec.raw');
   const b = c.bits === 10 ? 2 : 1, cw = c.chroma === '444' ? 1 : 2, ch = c.chroma === '420' ? 2 : 1, ys = c.W * c.H, cs = (c.W / cw) * (c.H / ch);
@@ -445,7 +539,7 @@ async function motionCheck(job, rows, say, lossless) {
   if (m.kind === 'bar' || m.kind === 'scroll') {
     const y = ev(Math.round(m.obj(0).y)), cw = c.chroma === '444' ? 1 : 2, chH = c.chroma === '420' ? 1 : 2;
     const fsz = (W * 2 + 2 * (W / cw) * chH) * b;
-    const r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', `${sel},crop=${W}:2:0:${y}`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', job.pix, 'mot.raw']);
+    const r = await Engine.exec(['-hide_banner', '-y', '-i', job.out, '-map', '0:v:0', '-vf', `${sel},crop=${W}:2:0:${y}`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', job.readPix || job.pix, 'mot.raw']);
     if (r.ret !== 0) { row(rows, 'bad', lab, () => T('Bildzeilen ließen sich nicht lesen', 'picture rows could not be read')); return; }
     const d = await Engine.read('mot.raw'); await Engine.rm('mot.raw');
     const A = b === 2 ? new Uint16Array(d.buffer, d.byteOffset, d.byteLength >> 1) : d, nOut = Math.floor(d.byteLength / fsz), R = 2 * m.v + 4;
@@ -494,7 +588,11 @@ async function gVerify(job, say, prog) {
   row(rows, v.codec === cd.name ? 'ok' : 'bad', () => 'Codec', () => `${v.codec}${prof} (${SOLL()} ${cd.name})`);
   row(rows, v.w === c.W && v.h === c.H ? 'ok' : 'bad', () => T('Auflösung', 'Resolution'), () => `${v.w}×${v.h} (${SOLL()} ${c.W}×${c.H})`);
   row(rows, Math.abs(v.fps - c.fps) < 0.01 ? 'ok' : 'bad', () => T('Bildrate', 'Frame rate'), () => `${nf(v.fps, 3)} (${SOLL()} ${nf(c.fps, 3)})`);
-  row(rows, v.pix === job.pix ? 'ok' : 'bad', () => T('Pixelformat (Bittiefe, Farbunterabtastung)', 'Pixel format (bit depth, chroma subsampling)'), () => `${v.pix} (${SOLL()} ${job.pix})`);
+  // equivalent decoder formats: full-range H.264/MPEG-2 is reported as yuvj…; ProRes 4444 always decodes to 12 bit
+  // (the 10-bit values are kept exactly, readFrame converts back). The code values are read in the matching format.
+  const pixEq = v.pix === job.pix || (c.rng === 'pc' && v.pix === job.pix.replace(/^yuv/, 'yuvj')) || (c.vc === 'prores' && c.chroma === '444' && v.pix === 'yuv444p12le');
+  job.readPix = /^yuvj/.test(v.pix) ? v.pix : job.pix;
+  row(rows, pixEq ? 'ok' : 'bad', () => T('Pixelformat (Bittiefe, Farbunterabtastung)', 'Pixel format (bit depth, chroma subsampling)'), () => `${v.pix} (${SOLL()} ${job.pix})`);
   row(rows, v.range === c.rng ? 'ok' : 'bad', () => T('Wertebereich', 'Range'), () => `${v.range || T('nicht gekennzeichnet', 'not flagged')} (${SOLL()} ${c.rng === 'tv' ? 'tv / limited' : 'pc / full'})`);
   const tg = job.tg, col = v.col || {}, colOk = col.mat === tg.mat && col.prim === tg.prim && col.trc === tg.trc;
   row(rows, colOk ? 'ok' : 'bad', () => T('Farbkennung (Matrix / Primärfarben / Übertragung)', 'Colour tags (matrix / primaries / transfer)'), () => `${col.mat || '–'} / ${col.prim || '–'} / ${col.trc || '–'} (${SOLL()} ${tg.mat} / ${tg.prim} / ${tg.trc})`);
@@ -528,7 +626,7 @@ async function gVerify(job, say, prog) {
   // code values of the patches: first and last frame (still) or first and a later frame (motion)
   const lossless = cd.lossless, tol = lossless ? 0 : c.vc === 'mpeg2' ? 2 : c.bits === 10 ? 3 : 1;
   const probes = job.pat.probes.filter(p => !inCnt(c, p) && (p.strict || lossless) && !p.mov);
-  const kLast = Math.max(0, job.N - 1), fmtOk = v.w === c.W && v.h === c.H && v.pix === job.pix;
+  const kLast = Math.max(0, job.N - 1), fmtOk = v.w === c.W && v.h === c.H && pixEq;
   if (!fmtOk) row(rows, 'bad', () => T('Codewerte und Bewegung', 'Code values and motion'), () => T('nicht prüfbar, weil Auflösung oder Pixelformat nicht stimmen (siehe oben)', 'cannot be checked because resolution or pixel format are wrong (see above)'));
   for (const [k, lab0] of fmtOk ? [[0, () => T('erstes Bild', 'first frame')], [kLast, () => T('letztes Bild', 'last frame')]] : []) {
     if (k === kLast && kLast === 0) break;
@@ -606,7 +704,7 @@ async function go() {
 /* ------------------------------------------------------------------ wiring */
 function gRefresh() {
   const c = gCfg(), { errs, warns } = gValidate(c);
-  document.querySelectorAll('[data-gm]').forEach(el => { const k = el.dataset.gm; el.hidden = k === 'speed' ? !(c.pat === 'bar' || c.pat === 'scroll') : k === 'period' ? c.pat !== 'pendel' : k === 'hdr10' ? c.dyn !== 'pq' : false; });
+  document.querySelectorAll('[data-gm]').forEach(el => { const k = el.dataset.gm; el.hidden = k === 'speed' ? !(MOTION[c.pat] && c.pat !== 'pendel') : k === 'win' ? c.pat !== 'win' : k === 'period' ? c.pat !== 'pendel' : k === 'hdr10' ? c.dyn !== 'pq' : false; });
   renderMsgs(errs, warns);
   $('g_go').disabled = !st.engineReady || st.busy || errs.length > 0;
   gSummary(c);

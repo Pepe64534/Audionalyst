@@ -180,7 +180,7 @@
 
   /** Channel weights from a layout list like ['FL','FR','FC','LFE','BL','BR'] or channel count. */
   function channelWeights(n, layout) {
-    const names = layout && layout.length === n ? layout : (n === 6 ? ['FL', 'FR', 'FC', 'LFE', 'BL', 'BR'] : n === 8 ? ['FL', 'FR', 'FC', 'LFE', 'BL', 'BR', 'SL', 'SR'] : null);
+    const names = layout && layout.length === n ? layout : (n === 5 ? ['FL', 'FR', 'FC', 'BL', 'BR'] : n === 6 ? ['FL', 'FR', 'FC', 'LFE', 'BL', 'BR'] : n === 8 ? ['FL', 'FR', 'FC', 'LFE', 'BL', 'BR', 'SL', 'SR'] : null);
     const w = [];
     for (let c = 0; c < n; c++) {
       const nm = names ? names[c] : '';
@@ -203,21 +203,34 @@
     const sub = new Float64Array(nSub); // weighted sum of channel energies per sub-block (sum, not mean)
     const bounds = new Float64Array(nSub + 1);
     for (let k = 0; k <= nSub; k++) bounds[k] = start + Math.round(k * sr / 10);
+    // 10 ms fine blocks (10 per sub-block, same edges) for the maxima: EBU Tech 3341 cases 10/13 need the
+    // true maximum, a 100 ms hop under-reads short bursts by up to 0.45 dB (M) / 0.07 dB (S)
+    const nFine = nSub * 10, fine = new Float64Array(nFine), fb = new Float64Array(nFine + 1);
+    for (let k = 0; k <= nFine; k++) fb[k] = start + Math.round(k * sr / 100);
     for (let c = 0; c < channels.length; c++) {
       if (!w[c]) continue;
       const x = channels[c];
       let z1 = 0, z2 = 0, y1 = 0, y2 = 0; // DF2T states
       const [b0, b1, b2] = s1.b, [a1, a2] = s1.a, [c1, c2] = s2.a;
-      let k = 0, next = bounds[1], acc = 0;
+      let k = 0, next = fb[1], acc = 0;
       const stop = nSub ? bounds[nSub] : start;
       for (let i = start; i < stop; i++) {
         const v = x[i];
         const o1 = b0 * v + z1; z1 = b1 * v - a1 * o1 + z2; z2 = b2 * v - a2 * o1;
         const o2 = o1 + y1; y1 = -2 * o1 - c1 * o2 + y2; y2 = o1 - c2 * o2;
         acc += o2 * o2;
-        if (i + 1 === next) { sub[k] += w[c] * acc; acc = 0; k++; next = bounds[k + 1]; }
+        if (i + 1 === next) { fine[k] += w[c] * acc; acc = 0; k++; next = fb[k + 1]; }
       }
     }
+    for (let k = 0; k < nFine; k++) sub[(k / 10) | 0] += fine[k];
+    const fineMax = (count) => { // highest loudness of a sliding window of count fine blocks, 10 ms hop
+      let e = 0, best = -Infinity;
+      for (let j = 0; j < nFine; j++) {
+        e += fine[j]; if (j >= count) e -= fine[j - count];
+        if (j >= count - 1) { const v = -0.691 + dBp(Math.max(0, e) / (fb[j + 1] - fb[j + 1 - count])); if (v > best) best = v; }
+      }
+      return best;
+    };
     const blockLoud = (from, count) => {
       let e = 0; for (let j = from; j < from + count; j++) e += sub[j];
       const len = bounds[from + count] - bounds[from];
@@ -234,6 +247,8 @@
       if (mom[j] > mMax) mMax = mom[j];
     }
     for (let j = 0; j < sN; j++) { st[j] = blockLoud(j, 30); if (st[j] > sMax) sMax = st[j]; }
+    if (mN) mMax = Math.max(mMax, fineMax(40));
+    if (sN) sMax = Math.max(sMax, fineMax(300));
     // Integrated (gated)
     let I = -Infinity, relGate = -Infinity;
     {
@@ -306,10 +321,39 @@
     for (let k = 0; k < n; k++) { let s = 0, c = 0; for (let j = Math.max(1, k - W); j <= Math.min(n - 1, k + W); j++) { s += d[j]; c++; } sm[k] = s / c; }
     let ref = -Infinity; for (let k = 1; k < n; k++) if (sm[k] > ref) ref = sm[k];
     const floor = [...sm.slice(Math.floor(n * 0.98))].reduce((a, b) => a + b, 0) / Math.max(1, n - Math.floor(n * 0.98));
-    const thrDb = Math.max(floor + 12, ref - 90);
-    let edge = 0;
-    for (let k = n - 1; k > 0; k--) if (sm[k] > thrDb) { edge = k; break; }
-    const hz = edge * spec.binHz;
+    if (!(ref > -140)) return { hz: 0, nyquist: spec.sr / 2, ratio: 0, floorDb: floor, refDb: ref }; // no signal
+    // A band limit is a cliff: the level just below it lies at least STEP dB above everything above it (up to
+    // Nyquist). A spectrum that only falls gradually (music, pink noise, full-band hi-res) has no such cliff and
+    // counts as full bandwidth. Highest such point = band limit; the edge itself is where the smoothed level
+    // crosses the middle between the two sides (a box-smoothed step crosses its middle exactly at the step).
+    const STEP = 20;
+    const tailMax = new Float64Array(n + 1).fill(-Infinity);
+    for (let k = n - 1; k >= 0; k--) tailMax[k] = Math.max(sm[k], tailMax[k + 1]);
+    const drop = new Float64Array(n), lev = new Float64Array(n);
+    let maxDrop = 0;
+    // compared with the level from a little above on (4 % of the frequency): codec low-passes fall over a few
+    // hundred Hz, a gradually falling spectrum loses only a fraction of a dB over that distance
+    const gapOf = (k) => Math.max(2 * W, Math.round(k * 0.04));
+    for (let k = 2 * W; k < n - 1 - gapOf(k); k++) {
+      let lo = 0; for (let j = k - W; j <= k; j++) lo += sm[j]; lo /= W + 1;
+      lev[k] = lo; drop[k] = lo > ref - 90 ? lo - tailMax[k + gapOf(k)] : 0;
+      if (drop[k] > maxDrop) maxDrop = drop[k];
+    }
+    // the highest cliff that is about as deep as the deepest one (a small step in the noise near Nyquist
+    // above a real codec cut-off does not count)
+    let edge = n - 1;
+    if (maxDrop >= STEP) {
+      const need = Math.max(STEP, maxDrop - 15);
+      for (let k = n - 2; k >= 2 * W; k--) {
+        if (!(drop[k] >= need)) continue;
+        const mid = (lev[k] + tailMax[k + gapOf(k)]) / 2;
+        let e = k; while (e < n - 1 && sm[e] > mid) e++;
+        const a = sm[e - 1], b = sm[e];
+        edge = e - 1 + (a !== b ? (a - mid) / (a - b) : 0);
+        break;
+      }
+    }
+    const hz = Math.min(spec.sr / 2, edge * spec.binHz);
     return { hz, nyquist: spec.sr / 2, ratio: hz / (spec.sr / 2), floorDb: floor, refDb: ref };
   }
 

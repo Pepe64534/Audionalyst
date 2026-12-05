@@ -110,7 +110,7 @@ function vOnChange(which) {
     fillSelect($('v_br'), cd.opts, false);
     $('v_br').value = cd.opts.some(o => o.v === oldBr) && which !== 'codec' ? oldBr : cd.def($('v_lay').value);
   }
-  if (which === 'lay' && !cd.perCh) $('v_br').value = cd.def($('v_lay').value);
+  if (which === 'lay' && !cd.perCh && !cd.lossless) $('v_br').value = cd.def($('v_lay').value);
   if (['init', 'cont', 'codec'].includes(which)) {
     const rates = vRates($('v_codec').value, cont), old = Number($('v_sr').value) || 48000;
     fillSelect($('v_sr'), rates.map(r => ({ v: String(r), l: kHzL(r) })), true);

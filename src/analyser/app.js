@@ -2,7 +2,7 @@
 (function (AA) {
   'use strict';
   const U = AA.ui, P = AA.panels, $ = U.$, t = (s, v) => AA.t(s, v), L = (s, v) => AA.L(s, v);
-  const DEFAULTS = { follow: 'page', curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'db', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
+  const DEFAULTS = { follow: 'page', curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'db', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info', foldL: false, foldR: false, rowWave: 0.42, rowFilm: 84 };
   const MAX_OWN_PARSE = 768 * 1024 * 1024;
 
   const app = {
@@ -64,11 +64,12 @@
     el.innerHTML = app.docs.map(d => {
       const isVideo = d.probe && d.probe.streams && d.probe.streams.some(s => s.codec_type === 'video' && !(s.disposition && s.disposition.attached_pic));
       const sub1 = d.error ? '<span class="bad">' + U.esc(d.error.split('\n')[0]) + '</span>' : d.summary ? U.esc(d.summary) : U.esc(t(d.status));
-      const sub2 = d.length ? U.dur(d.length / d.sr) + ' · ' + U.hz(d.sr) + ' · ' + t('{n} K', { n: d.channels.length }) : (d.status === 'bereit' ? t('keine Tonspur') : '');
+      const vsi = d.noAudio && d.probe.streams.find(s => s.codec_type === 'video');
+      const sub2 = d.noAudio ? U.dur(d.length / d.sr) + ' · ' + vsi.width + '×' + vsi.height + ' · ' + t('nur Bild') : d.length ? U.dur(d.length / d.sr) + ' · ' + U.hz(d.sr) + ' · ' + t('{n} K', { n: d.channels.length }) : (d.status === 'bereit' ? t('keine Tonspur') : '');
       const busy = d.status !== 'bereit' && !d.error;
       return `<div class="fi ${app.cur === d ? 'on' : ''}" role="option" tabindex="0" aria-selected="${app.cur === d}" data-id="${d.id}">
         <span class="ic"><svg class="i"><use href="#${isVideo ? 'i-film' : 'i-note'}"/></svg></span>
-        <span class="nm" title="${U.esc(d.name)}">${U.esc(d.name)}</span>
+        <span class="nm" title="${U.esc(d.name)}">${U.esc(d.name)}</span><span class="short">${U.esc(d.name.replace(/\.[^.]+$/, '').slice(0, 8))}</span>
         <button class="b x" data-close="${d.id}" title="${U.esc(t('Schließen'))}" aria-label="${U.esc(t('Datei schließen'))}"><svg class="i"><use href="#i-x"/></svg></button>
         <span class="sub">${sub1}</span><span class="sub">${sub2}</span>
         ${busy ? `<span class="bar"><i style="width:${Math.round(d.progress * 100)}%"></i></span>` : ''}
@@ -87,24 +88,45 @@
     showBusy(doc && doc.status !== 'bereit' && !doc.error ? doc : null);
   }
     const CH_DESC = { L: 'Front links', R: 'Front rechts', C: 'Center', LFE: 'Subwoofer (LFE)', Ls: 'Surround links', Rs: 'Surround rechts', Lss: 'Seite links', Rss: 'Seite rechts', Cs: 'Surround Mitte', Lc: 'Front links innen', Rc: 'Front rechts innen', Mono: 'Mono' };
+  /** Everything the track menu can switch: the channels, and for video files the picture strip and its brightness line. */
+  function trackItems(d) {
+    const items = d.channels.map((_, c) => c);
+    if (d.film) items.push('film', 'luma', 'frames');
+    return items;
+  }
   function renderChMenu() {
-    const d = app.cur, ok = d && d.channels && d.channels.length > 1 && d.status === 'bereit';
+    const d = app.cur, ok = d && d.channels && d.status === 'bereit' && (d.channels.length > 1 || d.film);
+    // a video with only picture tracks switched on: hide the waveform / spectrogram settings until a sound track is back
+    const noAudio = !!(ok && d.film && d.hidden && d.channels.every((_, c) => d.hidden.has(c)) && ['film', 'frames'].some(k => !d.hidden.has(k)));
+    document.querySelector('.view[data-view="analyser"] .vbar').classList.toggle('noaudio', noAudio);
     $('chWrap').hidden = !ok;
     if (!ok) { $('chMenu').hidden = true; return; }
     d.hidden = d.hidden || new Set();
-    const names = AA.shortNames(d.chNames, d.channels.length), on = d.channels.length - d.hidden.size;
-    $('chCount').textContent = t('{a} von {b}', { a: on, b: d.channels.length });
-    $('bCh').classList.toggle('on', d.hidden.size > 0);
-    $('chList').innerHTML = names.map((nm, c) => `<label><input type="checkbox" data-c="${c}"${d.hidden.has(c) ? '' : ' checked'}><span class="nm">${U.esc(nm)}</span><span class="ds">${CH_DESC[nm] ? U.esc(t(CH_DESC[nm])) : ''}</span></label>`).join('');
+    const names = AA.shortNames(d.chNames, d.channels.length), items = trackItems(d), on = items.filter(k => !d.hidden.has(k)).length;
+    $('chCount').textContent = t('{a} von {b}', { a: on, b: items.length });
+    $('bCh').classList.toggle('on', on < items.length);
+    const row = (k, nm, ds, sub) => `<label${sub ? ' class="sub"' : ''}><input type="checkbox" data-c="${k}"${d.hidden.has(k) ? '' : ' checked'}${sub && d.hidden.has('film') ? ' disabled' : ''}><span class="nm">${U.esc(nm)}</span><span class="ds">${U.esc(ds)}</span></label>`;
+    let h = names.map((nm, c) => row(c, nm, CH_DESC[nm] ? t(CH_DESC[nm]) : '')).join('');
+    if (d.film) h += '<div class="sep"></div>' + row('film', t('Bild'), t('Videobilder')) + row('luma', '', t('Helligkeitslinie'), true) + row('frames', t('Frames'), t('Frame-Typen, Größen und Bitrate'));
+    $('chList').innerHTML = h;
   }
   function chChanged() { const D = app.display; D.specCache.clear(); D.invalidate(); renderChMenu(); }
-  function docView(d) { d.hidden = d.hidden || new Set(); return { channels: d.channels, sr: d.sr, length: d.length, pyramid: d.pyramid, chNames: AA.shortNames(d.chNames, d.channels.length), hidden: d.hidden, store: d.specStore || (d.specStore = new Map()) }; }
+  function docView(d) {
+    if (!d.hidden) { d.hidden = new Set(['luma', 'frames']); } // brightness line and frames lane start switched off
+    const film = AA.Film.forDoc(d);
+    if (film) {
+      film.onUpdate = () => { if (app.cur === d) { app.display.invalidate('main'); if (app.tab === 'pic' && !pic.img) updatePic(); } };
+      film.onInfo = () => { if (app.cur === d && app.tab === 'info') renderPane(); };
+    }
+    return { channels: d.channels, sr: d.sr, length: d.length, pyramid: d.pyramid, chNames: AA.shortNames(d.chNames, d.channels.length), hidden: d.hidden, store: d.specStore || (d.specStore = new Map()), film };
+  }
 
   function closeDoc(id) {
     const i = app.docs.findIndex(d => d.id === id); if (i < 0) return;
     const d = app.docs[i];
     if (d.status !== 'bereit' && !d.error) { U.toast(t('Datei wird noch verarbeitet')); return; }
     app.docs.splice(i, 1);
+    if (d.film) { d.film.close(); d.film = null; }
     if (app.cur === d) { app.player.stop(true); select(app.docs[i] || app.docs[i - 1] || null); }
     else renderList();
   }
@@ -163,6 +185,13 @@
         renderList();
         if (!audio) {
           await app.ff.unmount(mount.dir);
+          // video without audio: opened anyway, the picture strip fills the view (time axis in virtual 48 kHz samples)
+          const vs = streams.find(s => s.codec_type === 'video' && !(s.disposition && s.disposition.attached_pic));
+          const vDur = vs && (+vs.duration || (doc.probe.format && +doc.probe.format.duration) || 0);
+          if (vs && vDur > 0) {
+            doc.noAudio = true; doc.sr = 48000; doc.length = Math.round(vDur * doc.sr); doc.channels = []; doc.chNames = [];
+            doc.status = 'bereit'; doc.progress = 1; finish(doc); return;
+          }
           if (!streams.length) throw new Error(t('Keine lesbaren Streams (Format nicht erkannt oder Datei defekt)'));
           doc.status = 'bereit'; doc.progress = 1; finish(doc); return;
         }
@@ -259,6 +288,9 @@
   /* ---------------- panes ---------------- */
   function renderPane() {
     const pane = $('pane'), d = app.cur;
+    const picTab = document.querySelector('.side .tab[data-tab="pic"]'), hasPic = !!(d && d.film);
+    if (picTab.hidden === hasPic) { picTab.hidden = !hasPic; if (app.renderHandle) app.renderHandle(); }
+    if (app.tab === 'pic' && !hasPic) app.tab = 'info';
     document.querySelectorAll('.tab').forEach(t => { t.classList.toggle('on', t.dataset.tab === app.tab); t.setAttribute('aria-selected', t.dataset.tab === app.tab); });
     if (d && d.error) { pane.innerHTML = `<h3>${U.esc(t('Fehler'))}</h3><p class="err">${U.esc(d.error)}</p>` + (app.tab === 'info' && (d.probe || d.own) ? P.infoHtml(d) : ''); return; }
     if (app.tab === 'info') { pane.innerHTML = P.infoHtml(d); const s = $('selStream'); if (s) s.onchange = () => switchStream(d, +s.value); }
@@ -273,7 +305,7 @@
       }
     } else if (app.tab === 'spec') {
       pane.innerHTML = P.specHtml(d);
-      if (d && d.channels) {
+      if (d && d.channels && !d.noAudio) {
         const S = P.specState;
         const bind = (id, key, num) => { const e = $(id); if (e) e.onchange = () => { S[key] = num ? +e.value : e.value; if (key === 'ch' && e.value !== 'all') S.ch = +e.value; updateSpecPane(); }; };
         bind('spSrc', 'src'); bind('spCh', 'ch'); bind('spSize', 'size', true); bind('spWin', 'window'); bind('spMode', 'mode'); bind('spScale', 'scale'); bind('spFloor', 'floor', true);
@@ -284,6 +316,12 @@
       }
     } else if (app.tab === 'cur') {
       pane.innerHTML = P.cursorHtml(d, app.display, app.settings);
+    } else if (app.tab === 'pic') {
+      pane.innerHTML = P.picHtml(d);
+      pic.shown = null;
+      const bindSeg = (id, key) => { const e = $(id); if (e) e.querySelectorAll('button').forEach(b => b.onclick = () => { P.picState[key] = b.dataset.k; e.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawPic(); }); };
+      bindSeg('segWf', 'wf'); bindSeg('segHist', 'hist');
+      requestAnimationFrame(() => updatePic(true));
     } else if (app.tab === 'ff') {
       pane.innerHTML = P.ffHtml(d, app);
       const b = $('bFfCheck'); if (b) b.onclick = () => ffCheck(d);
@@ -291,9 +329,56 @@
     }
   }
 
+  /* picture tab: the frame at the cursor (or play line) in a larger size, measured with waveform monitor, vectorscope, histogram */
+  const pic = { img: null, shown: null, timer: 0, busy: false, lastT: 0 };
+  function picTime() { const v = app.display, d = app.cur; return (v.playhead != null ? v.playhead : v.cursor) / d.sr; }
+  function updatePic(now) {
+    const d = app.cur; if (!d || !d.film || app.tab !== 'pic') return;
+    clearTimeout(pic.timer);
+    const run = () => {
+      const f = d.film, t0 = picTime(), fr = f.frameAt(t0), key = fr ? d.id + ':' + fr.t0 : null;
+      const info = $('picInfo'); if (info) info.innerHTML = P.picInfoHtml(d, fr ? fr.t0 : t0);
+      if (!fr) { pic.img = null; drawPic(); if (f.state !== 'error') { f.want = f.want || { t0: t0, t1: t0 + 1, detail: false }; f.pump(); } return; }
+      if (pic.shown === key && pic.img && !pic.img.low) return;
+      if (app.player.playing) {
+        // while playing: the small strip picture (fast); the sharp one follows when playback stops
+        const c = fr.c, sp = c.sprite || c.keepSprite, i = c.sprite ? fr.i : c.keepOf[fr.i];
+        const k = Math.max(1, Math.floor(8192 / f.TW)), sx = (i % k) * f.TW, sy = Math.floor(i / k) * f.TH;
+        const data = sp.getContext('2d').getImageData(sx, sy, f.TW, f.TH).data;
+        pic.img = { w: f.TW, h: f.TH, data, low: true, t0: fr.t0 }; pic.shown = key; drawPic(); return;
+      }
+      if (pic.busy) { pic.timer = setTimeout(run, 120); return; }
+      pic.busy = true;
+      f.requestGrab(fr.t0).then((img) => {
+        pic.busy = false;
+        if (img && app.cur === d) { pic.img = img; pic.shown = key; drawPic(); }
+        const now2 = d.film && d.film.frameAt(picTime());
+        if (app.cur === d && now2 && d.id + ':' + now2.t0 !== pic.shown && !app.player.playing) updatePic();
+      });
+    };
+    if (now) run(); else pic.timer = setTimeout(run, app.player.playing ? 0 : 90);
+  }
+  function drawPic() {
+    const d = app.cur, img = pic.img; if (!d || !d.film || app.tab !== 'pic') return;
+    const wf = $('cvWfm'), vec = $('cvVec'), hist = $('cvHist'); if (!wf) return;
+    const vs = d.film.vs, mat = AA.scopes.matrixOf(vs);
+    if (!img) {
+      for (const cv of [wf, vec, hist]) { const { ctx, w, h } = U.fitCanvas(cv); ctx.fillStyle = '#14161a'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#9aa'; ctx.font = '12px ' + U.cssVar('--font'); ctx.textAlign = 'center'; ctx.fillText(d.film.failed() ? t('Bild nicht lesbar') : t('Bild wird geladen …'), w / 2, h / 2); }
+      $('picSrc').textContent = d.film.failed() ? d.film.errText() : ''; $('picStats').textContent = '';
+      return;
+    }
+    const comp = AA.scopes.ycc(img, mat);
+    AA.scopes.waveform(wf, img, P.picState.wf, mat, comp);
+    AA.scopes.vectorscope(vec, img, mat, comp);
+    const st = AA.scopes.histogram(hist, img, P.picState.hist, mat, comp);
+    const pc = (x) => Math.round(x * 100) + ' %';
+    $('picStats').textContent = t('Luma min. {a}, max. {b}, Mittel {c}', { a: pc(st.min), b: pc(st.max), c: pc(st.mean) }) + (st.black > 0.01 || st.white > 0.01 ? ' · ' + t('abgeschnitten: {a} schwarz, {b} weiß', { a: pc(st.black), b: pc(st.white) }) : '');
+    $('picSrc').textContent = img.low ? t('Beim Abspielen: aus dem kleinen Streifenbild ({w}×{h}).', { w: img.w, h: img.h }) : t('Messbild {w}×{h} (aus {W}×{H}), Matrix BT.{m}', { w: img.w, h: img.h, W: img.full[0], H: img.full[1], m: mat });
+  }
+
   let specT = 0;
   function updateSpecPane() {
-    const d = app.cur; if (!d || !d.channels || app.tab !== 'spec') return;
+    const d = app.cur; if (!d || !d.channels || d.noAudio || app.tab !== 'spec') return;
     clearTimeout(specT);
     specT = setTimeout(() => {
       app.specData = P.computeSpec(d, app.display);
@@ -383,7 +468,7 @@
   function updateLcd() {
     const d = app.cur, sr = d && d.sr;
     $('lcdRate').textContent = sr ? U.hz(sr) : '– kHz';
-    $('lcdCh').textContent = d && d.channels ? (d.channels.length === 1 ? 'mono' : d.channels.length === 2 ? 'stereo' : t('{n} Kanäle', { n: d.channels.length })) : '–';
+    $('lcdCh').textContent = d && d.noAudio ? t('nur Bild') : d && d.channels ? (d.channels.length === 1 ? 'mono' : d.channels.length === 2 ? 'stereo' : t('{n} Kanäle', { n: d.channels.length })) : '–';
     const s = app.display.playhead != null ? app.display.playhead : app.display.cursor;
     $('lcdTime').textContent = sr ? U.time(s / sr, app.settings.timeFmt, sr) : U.time(0, app.settings.timeFmt, 48000);
   }
@@ -402,12 +487,14 @@
     let t = U.time(s / sr, app.settings.timeFmt, sr);
     if (h.lane && si >= 0 && si < d.length) {
       const names = AA.shortNames(d.chNames, d.channels.length);
-      if (h.lane.type === 'wave') { const val = d.channels[h.lane.ch][si]; t += `  ${names[h.lane.ch]}: ${U.num(val, 6)} (${U.db(20 * Math.log10(Math.abs(val)), 2)} dBFS)`; }
+      if (h.lane.type === 'film') { const ft = d.film && d.film.hoverText(s / sr); if (ft) t += '  ' + ft; }
+      else if (h.lane.type === 'frames') { const ft = d.film && d.film.framesHover(s / sr); if (ft) t += '  ' + ft; }
+      else if (h.lane.type === 'wave') { const val = d.channels[h.lane.ch][si]; t += `  ${names[h.lane.ch]}: ${U.num(val, 6)} (${U.db(20 * Math.log10(Math.abs(val)), 2)} dBFS)`; }
       else { const f = v.yToFreq(h.y, h.lane); t += `  ${U.hz(Math.round(f))}  ${U.db(v.specValueAt(h.lane.ch, s, f), 1)} dB`; }
     }
     $('stHover').textContent = t;
   };
-  app.onCursor = () => { updateLcd(); updateStatus(); if (app.tab === 'spec' && P.specState.src === 'cursor') updateSpecPane(); };
+  app.onCursor = () => { updateLcd(); updateStatus(); if (app.tab === 'spec' && P.specState.src === 'cursor') updateSpecPane(); updatePic(); };
   app.onSelectionLive = () => updateStatus();
   app.onSelection = () => { updateStatus(); measureSelection(); if (app.tab === 'spec') updateSpecPane(); };
   app.onViewChanged = () => { updateStatus(); if (app.tab === 'spec' && (P.specState.src === 'view' || (P.specState.src === 'auto' && !app.display.sel))) updateSpecPane(); };
@@ -438,8 +525,9 @@
   function tick() {
     const p = app.player.position();
     const v = app.display;
-    if (p == null) { v.playhead = null; v.invalidate('ov'); updateLcd(); return; }
+    if (p == null) { v.playhead = null; v.invalidate('ov'); updateLcd(); updatePic(); return; }
     v.playhead = p;
+    if (app.tab === 'pic' && performance.now() - pic.lastT > 200) { pic.lastT = performance.now(); updatePic(true); }
     const fm = app.settings.follow;
     if (fm === 'page') {   // jump a page when the line leaves the view
       const end = v.start + v.contentW() * v.spp;
@@ -461,7 +549,7 @@
   }
   function onLang() {
     if (!app.display) return;
-    renderEngineState(); renderList(); renderPane(); updateLcd(); updateStatus(); updateCursors(); renderChMenu(); if (app.setFollow) app.setFollow(app.settings.follow);
+    renderEngineState(); renderList(); renderPane(); updateLcd(); updateStatus(); updateCursors(); renderChMenu(); if (app.setFollow) app.setFollow(app.settings.follow); if (app.onLangFold) app.onLangFold();
     app.display.overviewCache = null; app.display.invalidate();
     if (app.cur) showBusy(app.cur.status !== 'bereit' && !app.cur.error ? app.cur : null);
   }
@@ -504,9 +592,9 @@
     const chMenu = (open) => { $('chMenu').hidden = !open; $('bCh').setAttribute('aria-expanded', open); };
     $('bCh').onclick = (e) => { e.stopPropagation(); chMenu($('chMenu').hidden); };
     $('chMenu').onclick = (e) => e.stopPropagation();
-    $('chMenu').onchange = (e) => { const d = app.cur; if (!d || !d.hidden) return; const c = +e.target.dataset.c; if (e.target.checked) d.hidden.delete(c); else d.hidden.add(c); chChanged(); };
+    $('chMenu').onchange = (e) => { const d = app.cur; if (!d || !d.hidden) return; const v = e.target.dataset.c, c = /^\d+$/.test(v) ? +v : v; if (e.target.checked) d.hidden.delete(c); else d.hidden.add(c); chChanged(); };
     $('chAll').onclick = () => { const d = app.cur; if (d && d.hidden) { d.hidden.clear(); chChanged(); } };
-    $('chNone').onclick = () => { const d = app.cur; if (d && d.hidden) { d.channels.forEach((_, c) => d.hidden.add(c)); chChanged(); } };
+    $('chNone').onclick = () => { const d = app.cur; if (d && d.hidden) { trackItems(d).forEach(k => d.hidden.add(k)); chChanged(); } };
     addEventListener('click', (e) => { if (!e.target.closest('.chwrap')) chMenu(false); });
     $('bZin').onclick = () => D.zoomAt(0.5, AA.Display.GUT + D.contentW() / 2);
     $('bZout').onclick = () => D.zoomAt(2, AA.Display.GUT + D.contentW() / 2);
@@ -546,7 +634,33 @@
     vsel('specMap', 'specMap', v => D.spec.map = v);
 
     // tabs
-    document.querySelectorAll('.tab').forEach(t => t.onclick = () => { app.tab = S.tab = t.dataset.tab; save(); renderPane(); });
+    document.querySelectorAll('.tab').forEach(t => t.onclick = () => { app.tab = S.tab = t.dataset.tab; save(); renderPane(); renderHandle(); });
+    // folding side bars (kept in the settings)
+    const mainEl = document.querySelector('[data-view=analyser] .main');
+    const renderHandle = app.renderHandle = () => { $('vtList').innerHTML = [...document.querySelectorAll('.side .tab')].filter(t => !t.hidden).map(t => `<button class="vt${t.dataset.tab === app.tab ? ' on' : ''}" data-tab="${t.dataset.tab}"><span>${U.esc(t.textContent)}</span></button>`).join(''); };
+    const applyFold = () => {
+      mainEl.classList.toggle('lc', !!S.foldL); mainEl.classList.toggle('rc', !!S.foldR);
+      $('bColL').querySelector('.chev').textContent = S.foldL ? '»' : '«';
+      $('bColL').title = t(S.foldL ? 'Dateileiste ausklappen' : 'Dateileiste einklappen'); $('bColL').setAttribute('aria-expanded', !S.foldL);
+      renderHandle();
+      if (!S.foldR && (app.tab === 'meas' || app.tab === 'spec')) requestAnimationFrame(() => renderPane());
+    };
+    $('bColL').onclick = () => { S.foldL = !S.foldL; save(); applyFold(); };
+    $('bColR').onclick = () => { S.foldR = true; save(); applyFold(); };
+    $('sideHandle').onclick = (e) => { const v = e.target.closest('.vt'); if (v) { app.tab = S.tab = v.dataset.tab; } S.foldR = false; save(); applyFold(); renderPane(); };
+    app.onLangFold = () => renderHandle();
+    D.waveShare = S.rowWave; D.filmH = S.rowFilm;
+    app.onRowsChanged = () => { S.rowWave = D.waveShare; S.rowFilm = D.filmH; save(); };
+    applyFold();
+    // folded file list: full name and details next to the symbol under the mouse
+    const tip = document.createElement('div'); tip.className = 'ftip'; tip.hidden = true; document.body.appendChild(tip);
+    $('flist').addEventListener('mouseover', (e) => {
+      const fi = e.target.closest('.fi'); if (!fi || !S.foldL) { tip.hidden = true; return; }
+      const r = fi.getBoundingClientRect();
+      tip.innerHTML = `<b>${U.esc(fi.querySelector('.nm').textContent)}</b>` + [...fi.querySelectorAll('.sub')].map(x => `<span>${U.esc(x.textContent)}</span>`).join('');
+      tip.style.left = (r.right + 6) + 'px'; tip.style.top = (r.top + 4) + 'px'; tip.hidden = false;
+    });
+    $('flist').addEventListener('mouseleave', () => { tip.hidden = true; });
 
     // file list
     $('flist').onclick = (e) => {

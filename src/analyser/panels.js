@@ -102,6 +102,8 @@
         ['Encoder', (v.tags && (v.tags.encoder || v.tags.ENCODER)) || (own4 && own4.encoderName)],
         ['Sprache', v.tags && v.tags.language && v.tags.language !== 'und' ? v.tags.language : null],
       ]);
+      const hd = hdrRows(v, doc.film && doc.film.vs === v ? doc.film.hdr : (doc.film && doc.film.vs && doc.film.vs.index === v.index ? doc.film.hdr : null));
+      if (hd) h += '<h3>HDR</h3>' + hd;
     });
 
     if (other.length) {
@@ -235,6 +237,7 @@
   /* ================= MEASUREMENTS ================= */
   function measHtml(doc, scope, settings) {
     if (!doc) return '<p class="note">' + t('Noch keine Datei geöffnet.') + '</p>';
+    if (doc.noAudio) return '<p class="note">' + t('Diese Datei hat keine Tonspur. Es wird nur das Bild angezeigt.') + '</p>';
     if (!doc.analysis) return '<p class="note">' + t('Messung läuft …') + '</p>';
     const hasSel = !!doc.selRange;
     const r = scope === 'sel' && doc.selAnalysis ? doc.selAnalysis : doc.analysis;
@@ -350,6 +353,7 @@
   const specState = { size: 8192, window: 'blackmanharris', mode: 'both', ch: 'all', scale: 'log', src: 'auto', floor: -140 };
   function specHtml(doc) {
     if (!doc || !doc.channels) return '<p class="note">' + t('Noch keine Datei geöffnet.') + '</p>';
+    if (doc.noAudio) return '<p class="note">' + t('Diese Datei hat keine Tonspur. Es wird nur das Bild angezeigt.') + '</p>';
     const s = specState, names = AA.shortNames(doc.chNames, doc.channels.length);
     const o = (v, l, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`;
     return `<div class="row">
@@ -512,5 +516,66 @@
     return res;
   }
 
-  AA.panels = { cursorRows, cursorHtml, infoHtml, measHtml, drawLoudChart, reportText, specHtml, specState, computeSpec, findPeaks, drawSpec, ffHtml, parseFfCheck, LOSSLESS };
+  /* ---------------- picture tab (video frame instruments) ---------------- */
+  const picState = { wf: 'luma', hist: 'rgb' };
+  function picHtml(doc) {
+    if (!doc || !doc.film) return `<p class="note">${esc(t('Nur bei Videodateien: Messinstrumente für das Bild am Cursor.'))}</p>`;
+    const seg = (id, items, on) => `<div class="seg sm" id="${id}">${items.map(([k, n, tip]) => `<button data-k="${k}" class="${k === on ? 'on' : ''}" title="${esc(t(tip))}">${esc(t(n))}</button>`).join('')}</div>`;
+    const tipWf = t('Waveform-Monitor: zeigt die Helligkeit jeder Bildspalte. Links im Bild ist links im Monitor, oben ist hell (100 % = Weiß), unten dunkel (0 % = Schwarz).');
+    const tipVec = t('Vektorskop: zeigt die Farben. Die Richtung ist der Farbton, der Abstand zur Mitte die Sättigung. Die Kästchen markieren 75-%-Farbbalken, die schräge Linie den Hautton.');
+    const tipHist = t('Histogramm: wie oft jede Helligkeit vorkommt, links dunkel, rechts hell. Ein hoher Berg ganz am Rand heißt: Schwarz oder Weiß ist abgeschnitten.');
+    const h3 = (txt, tip) => `<h3 class="tip" title="${esc(tip)}">${esc(t(txt))}</h3>`;
+    return `<p class="note" style="margin:0 0 4px">${esc(t('Zeigt das Bild am Cursor, beim Abspielen am Abspielkopf.'))}</p>
+      ${h3('Frame', t('Angaben zum Bild am Cursor: Nummer, Typ (I, P oder B), Zeit, Datenmenge und Abstand zum letzten Keyframe.'))}<div id="picInfo"></div>
+      ${h3('Waveform-Monitor', tipWf)}${seg('segWf', [['luma', 'Luma', 'Nur die Helligkeit'], ['rgb', 'RGB-Parade', 'Rot, Grün und Blau nebeneinander'], ['ycc', 'YCbCr', 'Helligkeit (Y) und die zwei Farbanteile (Cb, Cr) nebeneinander']], picState.wf)}
+      <canvas id="cvWfm" class="scope" style="height:190px" title="${esc(tipWf)}"></canvas>
+      <div class="scopes2"><div>${h3('Vektorskop', tipVec)}<canvas id="cvVec" class="scope sq" title="${esc(tipVec)}"></canvas></div>
+      <div>${h3('Histogramm', tipHist)}${seg('segHist', [['rgb', 'RGB', 'Rot, Grün und Blau übereinander'], ['luma', 'Luma', 'Nur die Helligkeit']], picState.hist)}<canvas id="cvHist" class="scope" style="height:120px" title="${esc(tipHist)}"></canvas><div class="note" id="picStats"></div></div></div>
+      <p class="note" id="picSrc"></p>`;
+  }
+  /** Frame details (number, type, time, size, distance to the last key frame) for the frame at axis time t. */
+  function picInfoHtml(doc, t0) {
+    const f = doc.film; if (!f) return '';
+    const i = f.packetAt(t0), pk = f.pk, rows = [];
+    const ty = i >= 0 ? f.typeOf(i) : '';
+    rows.push(['Nummer', i >= 0 ? U.int(i) : (f.cfr ? U.int(f.frameNo(t0)) : '–')]);
+    rows.push(['Typ', ty ? ty + '-Frame' + (pk.key[i] ? ' (' + t('Keyframe') + ')' : '') : (pk ? '–' : t('wird gelesen …'))]);
+    rows.push(['Zeit', U.time(t0, 'hms') + ' (PTS ' + U.num(t0 + f.a0, 3) + ' s)']);
+    if (i >= 0) {
+      rows.push(['Größe', pk.size[i] < 1000 ? pk.size[i] + ' B' : U.num(pk.size[i] / 1000, 1) + ' kB']);
+      let j = i; while (j > 0 && !pk.key[j]) j--;
+      if (pk.key[j]) rows.push(['Letzter Keyframe', U.time(pk.t[j], 'hms') + ' · ' + t('{n} Frames davor', { n: i - j })]);
+      rows.push(['Bitrate (1 s)', U.kbps(f.rateAt(pk.t[i]))]);
+    }
+    return kv(rows);
+  }
+  /** HDR section for the info tab: transfer, primaries, mastering display, light levels, dynamic metadata. */
+  function hdrRows(v, frameSide) {
+    const side = (v.side_data_list || []).concat(frameSide || []);
+    const find = (re) => side.find(s => re.test(s.side_data_type || ''));
+    const md = find(/Mastering display/i), cll = find(/Content light level/i), dovi = find(/DOVI|Dolby Vision/i), h10p = find(/2094-40|HDR10\+/i);
+    const tr = v.color_transfer || '', pq = tr === 'smpte2084', hlg = tr === 'arib-std-b67';
+    if (!pq && !hlg && !md && !cll && !dovi && !h10p) return null;
+    const r = (x) => { const m = String(x || '').split('/'); return +m[0] / (+m[1] || 1); };
+    const prim = (o) => {
+      const p = [r(o.red_x), r(o.red_y), r(o.green_x), r(o.green_y), r(o.blue_x), r(o.blue_y)];
+      const sets = { 'BT.2020': [0.708, 0.292, 0.170, 0.797, 0.131, 0.046], 'Display P3': [0.680, 0.320, 0.265, 0.690, 0.150, 0.060], 'BT.709': [0.640, 0.330, 0.300, 0.600, 0.150, 0.060] };
+      for (const [n, q] of Object.entries(sets)) if (q.every((x, k) => Math.abs(x - p[k]) < 0.005)) return n;
+      return p.map(x => x.toFixed(3)).join(' ');
+    };
+    const rows = [
+      ['Übertragung', pq ? 'PQ (SMPTE ST 2084)' : hlg ? 'HLG (ARIB STD-B67)' : tr || null],
+      ['Farbraum', v.color_primaries === 'bt2020' ? 'BT.2020' : v.color_primaries || null],
+    ];
+    if (md) {
+      if (md.red_x) rows.push(['Mastering-Display', prim(md) + (md.white_point_x ? ', ' + t('Weißpunkt') + ' ' + r(md.white_point_x).toFixed(4) + ' / ' + r(md.white_point_y).toFixed(4) : '')]);
+      if (md.max_luminance) rows.push(['Mastering-Helligkeit', U.num(r(md.min_luminance), 4) + ' – ' + U.num(r(md.max_luminance), 0) + ' cd/m²']);
+    }
+    if (cll) { rows.push(['MaxCLL', U.int(+cll.max_content) + ' cd/m²']); rows.push(['MaxFALL', U.int(+cll.max_average) + ' cd/m²']); }
+    rows.push(['Dynamische Metadaten', [h10p ? 'HDR10+' : '', dovi ? 'Dolby Vision' + (dovi.dv_profile != null ? ' ' + t('Profil') + ' ' + dovi.dv_profile + (dovi.dv_bl_signal_compatibility_id != null ? '.' + dovi.dv_bl_signal_compatibility_id : '') : '') : ''].filter(Boolean).join(', ') || t('keine gefunden')]);
+    if (!md && !cll && pq) rows.push(['Hinweis', t('Keine statischen HDR10-Metadaten gefunden')]);
+    return kv(rows);
+  }
+
+  AA.panels = { picState, picHtml, picInfoHtml, hdrRows, cursorRows, cursorHtml, infoHtml, measHtml, drawLoudChart, reportText, specHtml, specState, computeSpec, findPeaks, drawSpec, ffHtml, parseFfCheck, LOSSLESS };
 })(globalThis.AA = globalThis.AA || {});

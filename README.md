@@ -7,7 +7,7 @@ Die Startseite zeigt die Werkzeuge als Kacheln:
 
 | Werkzeug | Stand |
 |---|---|
-| Audioanalysator | fertig |
+| A/V-Analysator | fertig |
 | Audiogenerator | fertig |
 | Videogenerator | fertig |
 | A/V-Sync-Testgenerator | fertig |
@@ -17,7 +17,7 @@ Sprache (Deutsch, Englisch, Automatisch) und Theme gelten für die ganze Suite u
 Auf breiten Bildschirmen füllt die Startseite das Fenster: Die großen Kacheln wachsen und schrumpfen mit der
 Fensterhöhe, ihre Bilder werden dabei in der passenden Größe neu gezeichnet.
 
-## Audioanalysator
+## A/V-Analysator
 
 Dekodiert wird lokal mit **ffmpeg (WebAssembly)**, gemessen mit eigenem JavaScript-Code.
 Gedacht für Testzwecke, deshalb liegt der Schwerpunkt auf **genauen Messwerten**.
@@ -146,7 +146,7 @@ Danach gibt es zwei Versionen:
 ```
 src/suite/       Startseite, gemeinsame Kopfzeile, Umschalten zwischen den Werkzeugen
 src/shared/      gemeinsam für alle Werkzeuge: Themes, Sprachen, Grund-CSS, Helfer, Asset-Lader
-src/analyser/    der Audioanalysator (Ansicht, Panels, Wiedergabe)
+src/analyser/    der A/V-Analysator (Ansicht, Panels, Wiedergabe)
 src/gen/         gemeinsam für die Generatoren: Codecs, Signale, ffmpeg-Ablauf, Prüfung, Bericht
 src/avsync/      der A/V-Sync-Testgenerator
 src/audiogen/    der Audiogenerator

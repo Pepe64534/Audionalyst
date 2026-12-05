@@ -7,12 +7,12 @@
   const t = (s, v) => AA.t(s, v);
   const $ = (id) => document.getElementById(id);
 
-  // Tiles on the start page. ready:false shows the tile greyed out with "kommt später".
+  // Tiles on the start page, two per row: analyser | A/V sync, audio | video. ready:false shows the tile greyed out with "kommt später".
   const TOOLS = [
-    { id: 'analyser', icon: 'i-wave', name: 'Audioanalysator', desc: 'Datei öffnen und genau messen: Wellenform, Spektrum, Lautheit, True Peak, Codec- und Container-Infos.', ready: true },
+    { id: 'analyser', icon: 'i-wave', name: 'A/V-Analysator', desc: 'Audio- und Videodateien öffnen und genau messen: Wellenform, Spektrum, Lautheit, True Peak, Videobilder, Waveform-Monitor, Vektorskop, Bitrate, HDR.', ready: true },
+    { id: 'av-sync', icon: 'i-sync', name: 'A/V-Sync-Testgenerator', desc: 'Testvideos zum Messen des Versatzes zwischen Bild und Ton.', ready: true },
     { id: 'audio-generator', icon: 'i-sine', name: 'Audiogenerator', desc: 'Testtöne, Sweeps und Rauschen als Audiodatei erzeugen.', ready: true },
     { id: 'video-generator', icon: 'i-film', name: 'Videogenerator', desc: 'Testbilder und Testvideos erzeugen.', ready: true },
-    { id: 'av-sync', icon: 'i-sync', name: 'A/V-Sync-Testgenerator', desc: 'Testvideos zum Messen des Versatzes zwischen Bild und Ton.', ready: true },
   ];
   // Small link tiles under the main tools.
   const LINKS = [
@@ -41,7 +41,19 @@
     if (!pvObs) pvObs = new ResizeObserver(es => es.forEach(e => drawPv(e.target)));
     pvObs.disconnect();
     $('homeTools').querySelectorAll('.pv').forEach(el => { drawPv(el); pvObs.observe(el); });
+    ttObs.observe($('homeTools')); evenText();
   }
+  // all text bars as high as the tallest one, so the pictures and text bars of all tiles line up
+  function evenText() {
+    const tt = [...$('homeTools').querySelectorAll('.tool .tt')];
+    tt.forEach(el => { el.style.minHeight = ''; });
+    const h = Math.max(0, ...tt.map(el => el.getBoundingClientRect().height));
+    if (h) tt.forEach(el => { el.style.minHeight = Math.ceil(h) + 'px'; });
+  }
+  // measured again whenever the width of the tiles changes (also when the start page becomes visible or the fonts arrive)
+  let ttW = -1;
+  const ttObs = new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w && w !== ttW) { ttW = w; evenText(); } });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ttW = -1; if ($('homeTools')) evenText(); });
   let pvObs = null;
   function drawPv(el) {
     const w = el.clientWidth, h = el.clientHeight;
@@ -69,6 +81,7 @@
     AA.i18n.set(AA.prefs.get('lang'));
     AA.i18n.apply(document);
     fillSelects(); renderHome(); crumb();
+    if (AA.buddy) AA.buddy.onLang();
     for (const id in inited) tools[id].onLang && tools[id].onLang();
   }
 
@@ -108,6 +121,7 @@
     AA.i18n.apply(document);
     $('suiteLogo').innerHTML = AA.logo.svg(30); AA.logo.favicon();
     fillSelects(); renderHome();
+    if (AA.buddy) AA.buddy.init();
 
     $('suiteTheme').onchange = (e) => { AA.prefs.set('theme', e.target.value); applyTheme(); };
     // full screen for the whole suite (hidden where the browser does not allow it, e.g. inside some frames)

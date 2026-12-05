@@ -10,8 +10,8 @@ const MAIN = [
   'core/bytes.js', 'core/fft.js', 'core/pcm.js', 'analysis/spec.js',
   'parsers/id3.js', 'parsers/riff.js', 'parsers/mpeg.js', 'parsers/xiph.js', 'parsers/mp4.js', 'parsers/index.js',
   'analysis/measure.js', 'engine/ffmpeg.js',
-  'suite/previews.js', 'suite/suite.js',
-  'analyser/view.js', 'analyser/player.js', 'analyser/panels.js', 'analyser/app.js',
+  'suite/previews.js', 'suite/facts.js', 'suite/buddy.js', 'suite/suite.js',
+  'analyser/view.js', 'analyser/film.js', 'analyser/scopes.js', 'analyser/player.js', 'analyser/panels.js', 'analyser/app.js',
   'gen/core.js', 'avsync/app.js', 'audiogen/app.js', 'videogen/app.js', 'immersive/app.js',
 ];
 const CSS = ['shared/base.css', 'analyser/styles.css', 'avsync/styles.css', 'immersive/styles.css', 'videogen/styles.css', 'shared/depth.css'];
@@ -38,7 +38,8 @@ const css = CSS.map(src).join('\n').replace('/*@@FONTS@@*/', () => fontCss);
 let html = src('suite/index.html')
   .replace('/*@@CSS@@*/', () => css)
   .replace(/<!--@@VIEW:(\w+)@@-->/g, (m, id) => src(VIEWS[id]))
-  .replace('/*@@JS@@*/', () => js);
+  .replace('/*@@JS@@*/', () => js)
+  .replace('@@VERSION@@', () => JSON.parse(fs.readFileSync('package.json', 'utf8')).version.replace(/\.0$/, ''));
 const worker = WORKER.map(f => src(f)).join('\n');
 const ffworker = src('workers/ffworker.js');
 const specWorker = SPEC_WORKER.map(f => src(f)).join('\n');
