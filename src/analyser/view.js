@@ -594,6 +594,9 @@
         if (this.hover.lane && this.hover.lane.type === 'spec') { ctx.moveTo(GUT, Math.round(this.hover.y) + 0.5); ctx.lineTo(w, Math.round(this.hover.y) + 0.5); }
         ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
       }
+      // large picture of a tall picture strip: on top of everything (lines do not cross the picture)
+      const film = this.doc.film;
+      if (film && film.previewRect && (this._lanes || []).some(l => l.type === 'film')) film.drawPreview(ctx, film.previewRect, w, this);
       // overview viewport
       this.drawOverviewViewport();
     }

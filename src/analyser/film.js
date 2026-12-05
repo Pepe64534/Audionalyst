@@ -172,6 +172,12 @@
     /** Draw the strip into lane ln. v: the display (time axis), lumaOn: brightness line. */
     draw(ctx, ln, w, v, css, lumaOn) {
       const GUT = AA.Display.GUT, sr = this.doc.sr, cw = w - GUT;
+      // a tall lane (video without audio, or dragged high): large picture of the current frame on top, the strip below
+      if (ln.h > 320 && AA.FILM_PREVIEW !== false) {
+        const band = Math.round(Math.min(220, ln.h * 0.32)), top = { y: ln.y, h: ln.h - band };
+        this.previewRect = top; // drawn on the overlay (it follows the mouse and the play line without redrawing the lanes)
+        ln = { type: 'film', y: ln.y + top.h, h: band };
+      } else this.previewRect = null;
       ctx.save();
       ctx.fillStyle = css.lane2 || css.lane; ctx.fillRect(GUT, ln.y, cw, ln.h);
       ctx.fillStyle = css.panel2; ctx.fillRect(0, ln.y, GUT - 1, ln.h);
@@ -245,9 +251,8 @@
         for (const [qa, qe] of runs) {
           ctx.save(); ctx.beginPath(); ctx.rect(GUT + qa, ln.y + 1, qe - qa, H2); ctx.clip();
           for (let px = qa; px < qe; px += tw2 + 1) {
-            const c = chunkOf.get(from[px]), m = c.keepOf[idx[px]];
-            const [sx, sy] = spritePos(m, this.TW, this.TH);
-            ctx.drawImage(c.keepSprite, sx, sy, this.TW, this.TH, GUT + px, ln.y + 1, tw2, H2);
+            const c = chunkOf.get(from[px]), exact = !!c.sprite, [sx, sy] = spritePos(exact ? idx[px] : c.keepOf[idx[px]], this.TW, this.TH);
+            ctx.drawImage(exact ? c.sprite : c.keepSprite, sx, sy, this.TW, this.TH, GUT + px, ln.y + 1, tw2, H2);
           }
           ctx.restore();
           ctx.fillStyle = css.line; ctx.fillRect(GUT + qa, ln.y + 1, 1, H2);
@@ -276,6 +281,26 @@
         if (on) ctx.lineTo(GUT + p, yy); else { ctx.moveTo(GUT + p, yy); on = true; }
       }
       ctx.stroke();
+    }
+    /** Large picture of the frame at the play line (while playing), else under the mouse, else at the cursor. */
+    drawPreview(ctx, r, w, v) {
+      const GUT = AA.Display.GUT, sr = this.doc.sr, cw = w - GUT, css = { panel2: U.cssVar('--panel2'), line: U.cssVar('--line') };
+      ctx.save();
+      ctx.fillStyle = '#000'; ctx.fillRect(GUT, r.y, cw, r.h);
+      ctx.fillStyle = css.panel2; ctx.fillRect(0, r.y, GUT - 1, r.h);
+      ctx.fillStyle = css.line; ctx.fillRect(0, r.y + r.h - 1, w, 1);
+      const s = v.playhead != null ? v.playhead : v.hover && v.hover.x >= GUT ? v.xToSample(v.hover.x) : v.cursor;
+      const f = this.frameAt(s / sr);
+      if (f) {
+        const c = f.c, pic = c.sprite || c.keepSprite, i = c.sprite ? f.i : c.keepOf[f.i];
+        const [sx, sy] = spritePos(i, this.TW, this.TH);
+        const pad = 10, H = r.h - 2 * pad - 18, W = cw - 2 * pad, sc = Math.min(W / this.TW, H / this.TH);
+        const dw = this.TW * sc, dh = this.TH * sc, dx = GUT + (cw - dw) / 2, dy = r.y + pad;
+        ctx.imageSmoothingEnabled = true; ctx.drawImage(pic, sx, sy, this.TW, this.TH, dx, dy, dw, dh);
+        ctx.fillStyle = '#bbb'; ctx.font = '11px ' + U.cssVar('--mono'); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText((this.cfr ? AA.t('Frame {n}', { n: this.frameNo(f.t0) }) + ' · ' : '') + U.num(f.t0, 3) + ' s', GUT + cw / 2, r.y + r.h - 7);
+      }
+      ctx.restore();
     }
     /** Text for the status bar when the mouse is over the strip at axis time t. */
     hoverText(t) {
