@@ -302,7 +302,7 @@
       for (const ln of (this._lanes || [])) {
         if (ln.type !== 'spec') continue;
         const c = this.specCache.get(ln.ch);
-        if (!c || c.key !== this.specKey(ln, cw) || c.spp !== this.spp) return false;
+        if (!c || c.stale || c.key !== this.specKey(ln, cw) || c.spp !== this.spp) return false;
         // visible range plus half a page of reserve must lie inside the cached image
         if (this.start < c.start || this.start + 1.5 * cw * this.spp > c.start + c.canvas.width * c.spp) return false;
       }
@@ -317,7 +317,77 @@
         return;
       }
       clearTimeout(this.specTimer);
-      this.specTimer = setTimeout(() => { this.specTimer = 0; this.computeSpec(); }, 90);
+      // short wait when the whole-file spectrogram is ready (drawing from it is quick), longer while zooming with live FFTs
+      const d = this.doc, st = d && d.store && d.store.get(this.spec.size + '|' + this.spec.window);
+      const quick = st && st.ch.every(c => c.done) && this.spp >= st.hop;
+      this.specTimer = setTimeout(() => { this.specTimer = 0; this.computeSpec(); }, quick ? 12 : 90);
+    }
+
+    /** Whole-file spectrogram of the current file for the current FFT size and window (computed in the background,
+        channel by channel, visible channels first). null if no workers are available. */
+    ensureStore(pool) {
+      const d = this.doc;
+      if (!pool || !d || !d.store || !d.length) return null;
+      const N = this.spec.size, win = this.spec.window, key = N + '|' + win;
+      let st = d.store.get(key);
+      if (st) return st;
+      d.store.clear(); // keep only one (memory)
+      const nch = d.channels.length, bins = N / 2 + 1, BUDGET = 64 * 1048576;
+      let hop = N / 4;
+      if (Math.ceil(d.length / hop) * bins * nch > BUDGET) hop = Math.ceil(d.length * bins * nch / BUDGET / 16) * 16;
+      const F = Math.ceil(d.length / hop), sub = Math.min(4, Math.max(1, Math.ceil(hop / N)));
+      st = { key, N, win, hop, sub, F, bins, ch: d.channels.map(() => ({ data: new Uint8Array(F * bins), left: 0, done: false })) };
+      d.store.set(key, st);
+      const hid = d.hidden || new Set();
+      const order = d.channels.map((_, c) => c).sort((a, b) => (hid.has(a) ? 1 : 0) - (hid.has(b) ? 1 : 0));
+      const chunkF = Math.max(16, Math.ceil(F / (pool.size * 4)));
+      const tasks = [];
+      for (const c of order) for (let f0 = 0; f0 < F; f0 += chunkF) { tasks.push({ c, f0, f1: Math.min(F, f0 + chunkF) }); st.ch[c].left++; }
+      let i = 0;
+      const live = () => d.store.get(key) === st;
+      const next = async () => {
+        while (i < tasks.length && live()) {
+          const t = tasks[i++], x = d.channels[t.c];
+          const s0 = Math.max(0, t.f0 * hop - N), s1 = Math.min(d.length, t.f1 * hop + N);
+          const job = { type: 'stft', x: x.slice(s0, s1), off: s0, len: d.length, hop, f0: t.f0, f1: t.f1, N, win, sub };
+          let out;
+          try { out = await pool.run(job, [job.x.buffer]); } catch (e) { d.store.delete(key); return; }
+          if (!live()) return;
+          st.ch[t.c].data.set(out, t.f0 * st.bins);
+          if (--st.ch[t.c].left === 0) {
+            st.ch[t.c].done = true;
+            if (this.doc && this.doc.store === d.store) { const ce = this.specCache.get(t.c); if (ce) ce.stale = true; this.scheduleSpec(); }
+          }
+        }
+      };
+      for (let k = 0; k < pool.size; k++) next();
+      return st;
+    }
+
+    /** Lane picture from the whole-file spectrogram: per pixel the maximum over the frames and bins it covers. */
+    renderFromStore(st, data, rows, H, iw, start, spp, range, lut) {
+      const { STEP, FLOOR } = AA.SPEC_Q, B = st.bins, hop = st.hop, F = st.F, len = this.doc.length;
+      const qlut = new Uint32Array(256);
+      for (let q = 0; q < 256; q++) { let ci = q ? Math.round((q * STEP + FLOOR + range) / range * 255) : 0; qlut[q] = lut[ci < 0 ? 0 : ci > 255 ? 255 : ci]; }
+      const px = new Uint32Array(iw * H), colMax = new Uint8Array(B);
+      for (let col = 0; col < iw; col++) {
+        const s0 = start + col * spp, s1 = s0 + spp;
+        if (s1 <= 0 || s0 >= len) { for (let y = 0; y < H; y++) px[y * iw + col] = qlut[0]; continue; }
+        let f0 = Math.floor(Math.max(0, s0) / hop), f1 = Math.ceil(Math.min(len, s1) / hop) - 1;
+        if (f1 < f0) f1 = f0;
+        if (f0 > F - 1) f0 = F - 1; if (f1 > F - 1) f1 = F - 1;
+        if (f0 === f1) colMax.set(data.subarray(f0 * B, f0 * B + B));
+        else {
+          colMax.fill(0);
+          for (let f = f0; f <= f1; f++) { const b = f * B; for (let k = 0; k < B; k++) { const v = data[b + k]; if (v > colMax[k]) colMax[k] = v; } }
+        }
+        for (let y = 0; y < H; y++) {
+          const k0 = rows[2 * y], k1 = rows[2 * y + 1];
+          let m = colMax[k0]; for (let k = k0 + 1; k <= k1; k++) if (colMax[k] > m) m = colMax[k];
+          px[y * iw + col] = qlut[m];
+        }
+      }
+      return px;
     }
 
     async computeSpec() {
@@ -330,13 +400,14 @@
       const N = this.spec.size, range = this.spec.range, lut = U.colormap(this.spec.map);
       const per = spp > N ? Math.min(4, Math.ceil(spp / N)) : 1;
       const pool = specPool(), K = pool ? pool.size : 1;
+      const store = this.ensureStore(pool);
       this.specBusy = true;
       try {
         const work = [];
         for (const ln of lanes) {
           const key = this.specKey(ln, cw);
           const cached = this.specCache.get(ln.ch);
-          if (cached && !cached.partial && cached.key === key && cached.start === start && cached.spp === spp && cached.canvas.width >= iw) continue;
+          if (cached && !cached.partial && !cached.stale && cached.key === key && cached.start === start && cached.spp === spp && cached.canvas.width >= iw) continue;
           const H = ln.h, cv = document.createElement('canvas'); cv.width = iw; cv.height = H;
           const cx = cv.getContext('2d');
           // row -> bin range table
@@ -347,9 +418,18 @@
             k0 = Math.max(0, Math.min(N / 2, k0)); k1 = Math.max(k0, Math.min(N / 2, k1));
             rows[2 * y] = k0; rows[2 * y + 1] = k1;
           }
+          // whole file already computed (store) and not zoomed in further than its resolution: draw from it, no FFT needed
+          const sc = store && store.ch[ln.ch];
+          if (sc && sc.done && spp >= store.hop) {
+            const px = this.renderFromStore(store, sc.data, rows, H, iw, start, spp, range, lut);
+            cx.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), iw, H), 0, 0);
+            this.specCache.set(ln.ch, { key, start, spp, canvas: cv, partial: false, left: 0, fromStore: true });
+            this.dirty.main = true; this.invalidate('main');
+            continue;
+          }
           // scrolled by whole pixels with the same zoom: keep the columns already computed, compute only the new ones
           let need = [[0, iw]];
-          if (cached && !cached.partial && cached.key === key && cached.spp === spp) {
+          if (cached && !cached.partial && !cached.stale && !cached.fromStore && cached.key === key && cached.spp === spp) {
             const sh = (start - cached.start) / spp, r = Math.round(sh);
             if (Math.abs(sh - r) < 1e-6) {
               const a = Math.max(0, -r), b = Math.min(iw, cached.canvas.width - r);
