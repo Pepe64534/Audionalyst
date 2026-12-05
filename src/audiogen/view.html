@@ -1,0 +1,74 @@
+<section class="view gen" data-view="audio-generator" hidden>
+  <div class="gscroll"><div class="gwrap">
+    <div class="gmain"><div class="ggrid">
+      <form class="set" id="fa" autocomplete="off">
+        <div class="grp c1" data-t>Testsignal</div>
+        <div class="full"><label for="a_sig">Signal</label>
+          <select id="a_sig">
+            <option value="sine" data-t>Sinuston</option>
+            <option value="noise" data-t>Rauschen</option>
+            <option value="sweep" data-t>Sweep (logarithmisch)</option>
+            <option value="ident" data-t>Kanal-Ident (Ton läuft durch die Kanäle)</option>
+            <option value="beeps" data-t>Ton-Folge (Sync-Beeps)</option>
+            <option value="burst" data-t>Bursts (Sinus, geformt oder Rauschen)</option>
+            <option value="silence" data-t>Digitale Stille</option>
+          </select></div>
+        <div data-for="burst"><label for="a_btype" data-t>Burst-Art</label><select id="a_btype"><option value="sine" data-t>Sinus-Burst (an/aus)</option><option value="shaped" data-t>Geformter Burst (Hann-Fenster)</option><option value="noise" data-t>Rausch-Burst</option></select></div>
+        <div data-for="sine beeps ident burst" data-bt="sine shaped"><label for="a_freq" data-t>Frequenz (Hz)</label><input id="a_freq" type="number" min="10" max="40000" step="1" value="1000"></div>
+        <div data-for="sweep"><label for="a_f1" data-t>Startfrequenz (Hz)</label><input id="a_f1" type="number" min="10" max="40000" step="1" value="20"></div>
+        <div data-for="sweep"><label for="a_f2" data-t>Endfrequenz (Hz)</label><input id="a_f2" type="number" min="10" max="40000" step="1" value="20000"></div>
+        <div data-for="noise burst" data-bt="noise"><label for="a_ntype" data-t>Rauschart</label><select id="a_ntype"><option value="pink" data-t>Rosa (−3 dB/Oktave)</option><option value="white" data-t>Weiß</option></select></div>
+        <div data-for="sine sweep beeps ident burst" data-bt="sine shaped"><label for="a_lvl" data-t>Pegel (dBFS Spitze)</label><input id="a_lvl" type="number" min="-80" max="-0.5" step="0.5" value="-20"></div>
+        <div data-for="noise burst" data-bt="noise"><label for="a_rms" data-t>Pegel (dBFS RMS)</label><input id="a_rms" type="number" min="-60" max="-10" step="0.5" value="-20"></div>
+        <div data-for="noise"><label for="a_hp" data-t>Hochpass (Hz, 0 = aus)</label><input id="a_hp" type="number" min="0" max="20000" step="1" value="0"></div>
+        <div data-for="noise"><label for="a_lp" data-t>Tiefpass (Hz, 0 = aus)</label><input id="a_lp" type="number" min="0" max="40000" step="1" value="0"></div>
+        <div data-for="noise"><label for="a_corr" data-t>Kanäle</label><select id="a_corr"><option value="0" data-t>Unkorreliert (je Kanal eigenes Rauschen)</option><option value="1" data-t>Identisch (gleiches Rauschen)</option></select></div>
+        <div data-for="burst" data-bt="sine noise"><label for="a_bon" data-t>Burst-Dauer (ms)</label><input id="a_bon" type="number" min="1" max="10000" step="1" value="200"></div>
+        <div data-for="burst" data-bt="shaped"><label for="a_bcyc" data-t>Perioden pro Burst</label><input id="a_bcyc" type="number" min="1" max="1000" step="0.5" value="6.5"></div>
+        <div data-for="burst"><label for="a_boff" data-t>Pause (ms)</label><input id="a_boff" type="number" min="1" max="60000" step="1" value="800"></div>
+        <div data-for="burst" data-bt="sine noise"><label for="a_bbase" data-t>Grundpegel in der Pause (dB unter dem Burst, 0 = Stille)</label><input id="a_bbase" type="number" min="0" max="60" step="1" value="0"></div>
+        <div class="full hint" data-for="burst" data-bt="sine" data-t>Der Sinus läuft phasenstarr durch; Ein- und Ausschalten mit 0,5 ms Rampe (kein Knacken). Mit Grundpegel entsteht ein Pegelsprung, z. B. zum Prüfen von Kompressoren und Limitern.</div>
+        <div class="full hint" data-for="burst" data-bt="shaped" data-t>Sinus über die gewählte Zahl Perioden mit Hann-Fenster (z. B. 6,5 Perioden wie bei CEA-2010). Der Pegel ist die tatsächliche Spitze des Bursts.</div>
+        <div class="full hint" data-for="burst" data-bt="noise" data-t>Gleiches Rauschen auf allen gewählten Kanälen, Pegel als RMS während des Bursts, 2 ms Rampen.</div>
+        <div data-for="beeps"><label for="a_int" data-t>Intervall (s)</label><input id="a_int" type="number" min="0.1" max="60" step="0.1" value="1"></div>
+        <div data-for="beeps ident"><label for="a_blen" data-t>Tonlänge (ms)</label><input id="a_blen" type="number" min="5" max="5000" step="1" value="80"></div>
+        <div class="full" data-for="beeps"><div class="chks"><label><input type="checkbox" id="a_fl"> <span data-t>Rauschteppich (Hintergrund)</span></label></div></div>
+        <div data-fl="a"><label for="a_flt" data-t>Art des Hintergrunds</label><select id="a_flt"><option value="pink" data-t>Rosa Rauschen</option><option value="white" data-t>Weißes Rauschen</option><option value="sine" data-t>Sinuston</option></select></div>
+        <div data-fl="a"><label for="a_fll" data-t>Hintergrund-Pegel (dBFS RMS)</label><input id="a_fll" type="number" min="-90" max="-20" step="0.5" value="-40"></div>
+        <div data-fl="a" data-flsine><label for="a_flf" data-t>Hintergrund-Sinus (Hz)</label><input id="a_flf" type="number" min="20" max="20000" step="1" value="50"></div>
+        <div class="full hint" data-fl="a" data-t>Läuft auf denselben Kanälen wie der Ton, nicht auf dem Subwoofer-Kanal (LFE). Beginnt nach der Stille am Anfang, mit 50 ms Einblendung (kein Knacken, das ein Messgerät als Ton werten könnte).</div>
+        <div data-for="ident"><label for="a_gap" data-t>Pause zwischen Kanälen (ms)</label><input id="a_gap" type="number" min="50" max="10000" step="10" value="500"></div>
+        <div class="grp c2" data-t>Länge</div>
+        <div><label for="a_dur" data-t>Länge (s)</label><input id="a_dur" type="number" min="1" max="3600" step="1" value="30"></div>
+        <div><label for="a_pre" data-t>Stille am Anfang (s)</label><input id="a_pre" type="number" min="0.1" max="10" step="0.1" value="0.5"></div>
+        <div class="grp c3" data-t>Format</div>
+        <div><label for="a_codec" data-t>Format / Codec</label><select id="a_codec"></select></div>
+        <div><label for="a_br" data-t>Bitrate / Bittiefe</label><select id="a_br"></select></div>
+        <div><label for="a_sr" data-t>Abtastrate</label><select id="a_sr"></select></div>
+        <div><label for="a_lay" data-t>Kanäle</label><select id="a_lay"></select></div>
+        <div class="full"><span class="lbl" data-t>Signal auf Kanal</span><div class="chks" id="a_chs"></div></div>
+        <div class="grp c4" data-t>Ausgabe</div>
+        <div class="full"><label for="a_out" data-t>Ausgabe</label><select id="a_out"></select>
+          <div class="hint" data-t>Viele Blu-ray-Player spielen reine .ac3/.dts-Dateien per USB nicht ab. Als MKV/M2TS mit Bild klappt es meist.</div></div>
+        <div data-out="video"><label for="a_pic" data-t>Bild</label><select id="a_pic"><option value="black" data-t>Schwarzer Bildschirm</option><option value="card" data-t>Infotafel (ganze Zeit)</option><option value="img" data-t>Eigenes Bild …</option></select></div>
+        <div data-out="video"><label for="a_res" data-t>Auflösung</label><select id="a_res"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option></select></div>
+        <div class="full" data-out="video" data-pic="img"><label class="filebtn"><input type="file" id="a_img" accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"> <span data-t>Bild auswählen …</span></label> <span id="a_imgname" class="hint"></span>
+          <div class="hint" data-t>JPG, PNG, WebP und weitere Formate, die dein Browser anzeigen kann. Das ganze Bild wird eingepasst, der Rest bleibt schwarz. Das Bild verlässt dieses Gerät nicht.</div></div>
+        <div class="msgs" id="a_msgs"></div>
+      </form>
+      <div class="pic" id="a_center">
+        <div class="fig"><svg class="tl" id="a_svg" role="img" data-t-aria="Signalvorschau"></svg></div>
+        <div class="sum" id="a_sum"></div>
+      </div>
+    </div></div>
+    <div class="gside">
+    <div class="actions">
+      <button class="b primary" id="a_go" type="button" disabled><svg class="i"><use href="#i-sine"/></svg><span data-t>Audio erzeugen und prüfen</span></button>
+      <div class="gbar"><i id="a_prog"></i></div>
+    </div>
+    <div class="gstatus" id="a_status" role="status" aria-live="polite"></div>
+    <div class="grep" id="a_report"></div>
+    <div class="gsys" id="a_sys"></div>
+    </div>
+  </div></div>
+</section>

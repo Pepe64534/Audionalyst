@@ -1,7 +1,7 @@
 /* WAV / RF64 / BW64 / W64-less RIFF and AIFF / AIFF-C parser. PCM is decoded bit-exactly by AA.pcm. */
 (function (AA) {
   'use strict';
-  const B = AA.bytes;
+  const B = AA.bytes, L = (s, v) => AA.L(s, v);
 
   const SPEAKERS = ['FL', 'FR', 'FC', 'LFE', 'BL', 'BR', 'FLC', 'FRC', 'BC', 'SL', 'SR', 'TC', 'TFL', 'TFC', 'TFR', 'TBL', 'TBC', 'TBR'];
   function maskToLayout(mask) {
@@ -57,7 +57,7 @@
       } else if (id === 'data') {
         dataOff = body; dataLen = size;
         if (size === 0 || size === 0xffffffff || body + size > fileSize) {
-          if (body + size > fileSize) info.warnings.push('data-Chunk größer als Datei (abgeschnittene Datei?)');
+          if (body + size > fileSize) info.warnings.push(L('data-Chunk größer als Datei (abgeschnittene Datei?)'));
           dataLen = fileSize - body;
         }
         if (body + size >= dv.byteLength) break; // nothing (we know of) after data
@@ -79,7 +79,7 @@
         put('Datum', B.str(dv, body + 320, 10) + ' ' + B.str(dv, body + 330, 8));
         const tr = B.u64le(dv, body + 338);
         info.bwfTimeReference = tr;
-        info.extra.push(['BWF Zeitreferenz', tr + ' Samples']);
+        info.extra.push(['BWF Zeitreferenz', L('{n} Samples', { n: tr })]);
         info.extra.push(['BWF Version', String(u16(body + 346))]);
         if (u16(body + 346) >= 2) {
           const lufs = dv.getInt16(body + 412, true);
@@ -90,13 +90,13 @@
         const t = AA.id3.parseV2(dv, body);
         if (t) Object.assign(info.tags, t.tags);
       } else if (id === 'iXML') {
-        info.extra.push(['iXML', size + ' Bytes']);
+        info.extra.push(['iXML', L('{n} Bytes', { n: size })]);
       }
       if (size > 0xfffffff0 && id !== 'data') break;
       off = body + size + (size & 1);
     }
-    if (!fmt) throw new Error('WAV ohne fmt-Chunk');
-    if (dataOff < 0) throw new Error('WAV ohne data-Chunk');
+    if (!fmt) throw new Error(AA.t('WAV ohne fmt-Chunk'));
+    if (dataOff < 0) throw new Error(AA.t('WAV ohne data-Chunk'));
 
     let tag = fmt.tag === 0xfffe ? fmt.sub : fmt.tag;
     const tagName = WAVE_TAGS[tag] || ('0x' + tag.toString(16).padStart(4, '0'));
@@ -121,16 +121,16 @@
       if (fmt.validBits && fmt.validBits !== fmt.bits) info.extra.push(['Gültige Bits / Container-Bits', fmt.validBits + ' / ' + fmt.bits]);
       info.codec = pcmCodecName(pcmFormat, info.bitDepth, le);
       info.totalSamples = Math.floor(dataLen / fmt.blockAlign);
-      if (dataLen % fmt.blockAlign) info.warnings.push('data-Länge ist kein Vielfaches von blockAlign (' + (dataLen % fmt.blockAlign) + ' Restbytes)');
+      if (dataLen % fmt.blockAlign) info.warnings.push(L('data-Länge ist kein Vielfaches von blockAlign ({n} Restbytes)', { n: dataLen % fmt.blockAlign }));
       info.pcm = { offset: dataOff, frames: info.totalSamples, format: pcmFormat, bytesPerSample: bytesPer, bits: fmt.bits, blockAlign: fmt.blockAlign, littleEndian: le };
       info.bitrate = fmt.sampleRate * fmt.blockAlign * 8;
       info.bitrateMode = 'CBR';
-      if (fmt.byteRate !== fmt.sampleRate * fmt.blockAlign) info.warnings.push('Header-ByteRate (' + fmt.byteRate + ') passt nicht zu SampleRate × BlockAlign');
+      if (fmt.byteRate !== fmt.sampleRate * fmt.blockAlign) info.warnings.push(L('Header-ByteRate ({n}) passt nicht zu SampleRate × BlockAlign', { n: fmt.byteRate }));
     } else {
-      info.codec = tagName + ' in WAV';
+      info.codec = L('{c} in WAV', { c: tagName });
       info.bitrate = fmt.byteRate * 8;
       if (factSamples) info.totalSamples = factSamples;
-      info.warnings.push('Komprimiertes Format im WAV-Container: Dekodierung über den Browser, falls unterstützt.');
+      info.warnings.push(L('Komprimiertes Format im WAV-Container.'));
     }
     if (info.totalSamples != null) info.duration = info.totalSamples / info.sampleRate;
     else if (fmt.byteRate) info.duration = dataLen / fmt.byteRate;
@@ -164,7 +164,7 @@
       }
       off = body + size + (size & 1);
     }
-    if (!comm || ssnd < 0) throw new Error('AIFF ohne COMM/SSND');
+    if (!comm || ssnd < 0) throw new Error(AA.t('AIFF ohne COMM/SSND'));
     info.sampleRate = Math.round(comm.rate * 1000) / 1000;
     info.channels = comm.channels;
     info.totalSamples = comm.frames;
@@ -188,13 +188,13 @@
       info.lossless = fmt === 'int' || fmt === 'float';
       const blockAlign = bytesPer * comm.channels;
       const frames = Math.min(comm.frames, Math.floor(ssndLen / blockAlign));
-      if (frames < comm.frames) info.warnings.push('SSND enthält weniger Frames als COMM angibt (' + frames + ' < ' + comm.frames + ')');
+      if (frames < comm.frames) info.warnings.push(L('SSND enthält weniger Frames als COMM angibt ({a} < {b})', { a: frames, b: comm.frames }));
       info.pcm = { offset: ssnd, frames, format: fmt, bytesPerSample: bytesPer, bits: bytesPer * 8, blockAlign, littleEndian: le, signed8: true };
       info.bitrate = Math.round(comm.rate * blockAlign * 8);
       info.bitrateMode = 'CBR';
     } else {
       info.codec = AIFC_NAMES[comm.comp] || comm.comp;
-      info.warnings.push('Kompressionstyp ' + comm.comp + ' wird nicht selbst dekodiert.');
+      info.warnings.push(L('Kompressionstyp {c} wird nicht selbst dekodiert.', { c: comm.comp }));
       info.bitrate = ssndLen * 8 / info.duration;
     }
     return info;

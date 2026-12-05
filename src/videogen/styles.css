@@ -1,0 +1,10 @@
+/* ---- video generator: picture preview and table of target values ---- */
+.vgfig{position:relative}
+.vgfig canvas{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line);background:#000}
+.vgtab{font-size:12.5px;overflow:auto}
+.vgtab table{border-collapse:collapse;width:100%}
+.vgtab th,.vgtab td{padding:3px 8px 3px 0;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+.vgtab th{font-weight:600;color:var(--genPicInk,var(--ink2))}
+.vgtab td.n{font-family:var(--mono);text-align:right}
+.vgtab .sw{display:inline-block;width:12px;height:12px;border:1px solid var(--line);vertical-align:-2px;margin-right:6px}
+.vgtab .hint{margin-top:6px}

@@ -1,7 +1,7 @@
 /* FLAC (native) and Ogg (Vorbis, Opus, FLAC, Speex) parsers. Ogg pages are CRC-checked. */
 (function (AA) {
   'use strict';
-  const B = AA.bytes;
+  const B = AA.bytes, L = (s, v) => AA.L(s, v);
 
   function streamInfo(dv, o) {
     const u8 = new Uint8Array(dv.buffer, dv.byteOffset + o, 34);
@@ -21,8 +21,8 @@
     const info = { container: 'FLAC', tags: {}, extra: [], warnings: [], codec: 'FLAC', codecShort: 'FLAC', lossless: true };
     let off = 0;
     const id3 = AA.id3.parseV2(dv, 0);
-    if (id3) { off = id3.size; info.warnings.push('ID3v2-Tag vor FLAC-Stream (nicht standardkonform)'); Object.assign(info.tags, id3.tags); }
-    if (B.str(dv, off, 4) !== 'fLaC') throw new Error('Kein fLaC-Marker');
+    if (id3) { off = id3.size; info.warnings.push(L('ID3v2-Tag vor FLAC-Stream (nicht standardkonform)')); Object.assign(info.tags, id3.tags); }
+    if (B.str(dv, off, 4) !== 'fLaC') throw new Error(AA.t('Kein fLaC-Marker'));
     off += 4;
     const blocks = [];
     let last = false, si = null;
@@ -34,25 +34,25 @@
       else if (type === 4) {
         const vc = B.vorbisComment(dv, body, body + len);
         info.encoder = vc.vendor; Object.assign(info.tags, B.flatTags(vc.tags));
-      } else if (type === 6) info.extra.push(['Cover', len + ' Bytes']);
+      } else if (type === 6) info.extra.push(['Cover', L('{n} Bytes', { n: len })]);
       off = body + len;
     }
-    if (!si) throw new Error('FLAC ohne STREAMINFO');
+    if (!si) throw new Error(AA.t('FLAC ohne STREAMINFO'));
     info.audioOffset = off;
     info.sampleRate = si.sampleRate; info.channels = si.channels; info.bitDepth = si.bits;
     info.channelLayout = FLAC_LAYOUT[si.channels];
     info.totalSamples = si.totalSamples || null;
     if (info.totalSamples) info.duration = si.totalSamples / si.sampleRate;
-    else info.warnings.push('STREAMINFO enthält keine Gesamtzahl an Samples');
+    else info.warnings.push(L('STREAMINFO enthält keine Gesamtzahl an Samples'));
     const audioBytes = fileSize - off;
     if (info.duration) info.bitrate = audioBytes * 8 / info.duration;
     info.bitrateMode = 'VBR';
     info.md5 = /^0+$/.test(si.md5) ? null : si.md5;
     info.extra.push(['Metadaten-Blöcke', blocks.join(', ')]);
     info.extra.push(['Blockgröße', si.minBlock === si.maxBlock ? String(si.minBlock) : si.minBlock + '–' + si.maxBlock]);
-    info.extra.push(['Framegröße', si.minFrame + '–' + si.maxFrame + ' Bytes']);
-    info.extra.push(['MD5 (STREAMINFO)', info.md5 || 'nicht gesetzt']);
-    if (info.duration) info.extra.push(['Kompression', (100 * audioBytes / (info.totalSamples * si.channels * si.bits / 8)).toFixed(1) + ' % der PCM-Größe']);
+    info.extra.push(['Framegröße', L('{a}–{b} Bytes', { a: si.minFrame, b: si.maxFrame })]);
+    info.extra.push(['MD5 (STREAMINFO)', info.md5 || L('nicht gesetzt')]);
+    if (info.duration) info.extra.push(['Kompression', L('{p} % der PCM-Größe', { p: Math.round(1000 * audioBytes / (info.totalSamples * si.channels * si.bits / 8)) / 10 })]);
     return info;
   }
 
@@ -86,7 +86,7 @@
       if (off + 27 + nseg > dv.byteLength) break;
       let bodyLen = 0; for (let i = 0; i < nseg; i++) bodyLen += u8[off + 27 + i];
       const pageLen = 27 + nseg + bodyLen;
-      if (off + pageLen > dv.byteLength) { info.warnings.push('Letzte Ogg-Seite abgeschnitten'); break; }
+      if (off + pageLen > dv.byteLength) { info.warnings.push(L('Letzte Ogg-Seite abgeschnitten')); break; }
       if (oggCrc(u8, off, pageLen, 22) !== crc) crcErr++;
       let s = streams.get(serial);
       if (!s) { s = { serial, packets: [], cur: [], bytes: 0, lastGranule: -1, firstGranule: -1, pages: 0 }; streams.set(serial, s); }
@@ -107,11 +107,11 @@
       pages++;
       off += pageLen;
     }
-    if (!streams.size) throw new Error('Keine Ogg-Seiten gefunden');
-    if (crcErr) info.warnings.push(crcErr + ' Ogg-Seite(n) mit CRC-Fehler');
-    if (garbage) info.warnings.push(garbage + ' Bytes außerhalb von Ogg-Seiten');
+    if (!streams.size) throw new Error(AA.t('Keine Ogg-Seiten gefunden'));
+    if (crcErr) info.warnings.push(L('{n} Ogg-Seite(n) mit CRC-Fehler', { n: crcErr }));
+    if (garbage) info.warnings.push(L('{n} Bytes außerhalb von Ogg-Seiten', { n: garbage }));
     if (streams.size > 1) info.extra.push(['Logische Streams', String(streams.size)]);
-    info.extra.push(['Ogg-Seiten', pages.toLocaleString('de-DE') + (crcErr ? '' : ' (CRC alle OK)')]);
+    info.extra.push(['Ogg-Seiten', crcErr ? L('{n}', { n: pages }) : L('{n} (CRC alle OK)', { n: pages })]);
 
     // Pick first audio stream we understand
     for (const s of streams.values()) {
@@ -135,7 +135,7 @@
         const preskip = pdv.getUint16(10, true), inRate = pdv.getUint32(12, true), gain = pdv.getInt16(16, true) / 256;
         info.sampleRate = 48000; info.preSkip = preskip;
         info.extra.push(['Opus-Version', String(pdv.getUint8(8))]);
-        info.extra.push(['Pre-Skip', preskip + ' Samples']);
+        info.extra.push(['Pre-Skip', L('{n} Samples', { n: preskip })]);
         info.extra.push(['Original-Samplerate (Info)', inRate ? inRate + ' Hz' : '–']);
         info.extra.push(['Output-Gain', gain.toFixed(2) + ' dB']);
         info.extra.push(['Mapping-Familie', String(pdv.getUint8(18))]);
@@ -159,12 +159,12 @@
         info.codec = 'Speex'; info.codecShort = 'Speex'; info.container = 'Ogg';
         info.sampleRate = pdv.getUint32(36, true); info.channels = pdv.getUint32(48, true);
         info.totalSamples = s.lastGranule;
-        info.warnings.push('Speex wird von Browsern meist nicht dekodiert.');
+        info.warnings.push(L('Speex wird von Browsern meist nicht dekodiert.'));
       } else continue;
       info.streamBytes = s.bytes;
       break;
     }
-    if (!info.codec) throw new Error('Unbekannter Codec im Ogg-Container');
+    if (!info.codec) throw new Error(AA.t('Unbekannter Codec im Ogg-Container'));
     info.duration = info.totalSamples / info.sampleRate;
     info.bitrate = (info.streamBytes || fileSize) * 8 / info.duration;
     if (info.codec === 'Opus' || info.codec === 'Vorbis') info.container = info.codec === 'Opus' ? 'Ogg (Opus)' : 'Ogg (Vorbis)';

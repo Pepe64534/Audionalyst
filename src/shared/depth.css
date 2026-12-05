@@ -1,0 +1,47 @@
+/* Depth: soft gradients, dark outer edges, a light top edge and shadows, muted colour per tool and per settings group.
+   Colours come from the theme (--edge, --hi, --sh, --shSm, --well, --glow, --g1..--g4, --t-*; see src/shared/themes.js).
+   Not for the themes 'Hoher Kontrast' and 'Testfile-Generator', which keep their flat, strong lines. */
+/* group headings in the generator settings (all themes) */
+.grp{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin-top:8px}
+.set>.grp:first-child{margin-top:0}
+.grp::before{content:"";width:3px;height:12px;border-radius:2px;background:var(--gc,var(--ink2))}
+.grp::after{content:"";flex:1;height:1px;background:var(--line)}
+.grp.c1{--gc:var(--g1)}.grp.c2{--gc:var(--g2)}.grp.c3{--gc:var(--g3)}.grp.c4{--gc:var(--g4)}
+[data-skin=kontrast] .grp,[data-skin^=tfg] .grp{--gc:var(--ink)}
+/* colour of each tool on the start page */
+.tool{--tc:var(--wave)}
+.tool[href="#analyser"]{--tc:var(--t-analyser)}
+.tool[href="#audio-generator"]{--tc:var(--t-audio-generator)}
+.tool[href="#video-generator"]{--tc:var(--t-video-generator)}
+.tool[href="#av-sync"]{--tc:var(--t-av-sync)}
+.tool[href="#immersive"]{--tc:var(--t-immersive)}
+/* depth (not high contrast, not Testfile-Generator) */
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) body{background:radial-gradient(1400px 700px at 15% -20%,var(--glow) 0%,transparent 60%),var(--bg)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .home,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .gscroll{background:transparent}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .shead{background:linear-gradient(color-mix(in srgb,var(--panel2) 96%,#fff),color-mix(in srgb,var(--panel2) 70%,var(--bg)));border-bottom:1px solid var(--edge);box-shadow:inset 0 -1px 0 var(--hi),var(--shSm);position:relative;z-index:3}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tool{background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 96%,#fff),color-mix(in srgb,var(--panel) 72%,var(--bg)));border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--hi),var(--sh)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tool::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--tc);opacity:.75;z-index:2}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tool .tt b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--tc);margin-right:8px;vertical-align:middle}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) a.tool:hover{border-color:color-mix(in srgb,var(--tc) 60%,var(--edge));background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 92%,#fff),color-mix(in srgb,var(--panel) 80%,var(--bg)))}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tool .pv{border-bottom:1px solid var(--edge)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tool.small::before{display:none}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .ggrid,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .gside,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .imm .mbox{border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--hi),var(--sh);border-radius:12px}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .set,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .gside{background:linear-gradient(180deg,var(--panel2),color-mix(in srgb,var(--panel2) 70%,var(--bg)))}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .pic{border-left-color:var(--edge)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .set select,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .set input[type=number]{background-color:var(--well);border:1px solid var(--edge);box-shadow:inset 0 1px 3px rgba(0,0,0,.18),0 1px 0 var(--hi);border-radius:7px}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .set label{color:color-mix(in srgb,var(--ink) 70%,var(--ink2))}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .grp{color:color-mix(in srgb,var(--ink) 82%,var(--ink2))}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .grp::after{background:var(--line)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .b.primary{background:linear-gradient(180deg,color-mix(in srgb,var(--wave) 85%,#fff),color-mix(in srgb,var(--wave) 88%,#000));box-shadow:0 0 0 1px var(--edge),var(--shSm),inset 0 1px 0 rgba(255,255,255,.35);border-radius:9px}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .report header.ok{background:linear-gradient(90deg,color-mix(in srgb,var(--good) 12%,transparent),transparent)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .report header.bad{background:linear-gradient(90deg,color-mix(in srgb,var(--bad) 12%,transparent),transparent)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .imm .card{background:linear-gradient(180deg,var(--panel2),color-mix(in srgb,var(--panel2) 75%,var(--panel)));border-color:var(--edge);box-shadow:inset 0 1px 0 var(--hi)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .imm .matintro{border-color:var(--edge);box-shadow:inset 3px 0 0 var(--t-immersive)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .top{background:linear-gradient(color-mix(in srgb,var(--bar) 94%,#fff),color-mix(in srgb,var(--bar) 75%,var(--bg)));border-bottom-color:var(--edge);box-shadow:inset 0 1px 0 var(--hi),var(--shSm);position:relative;z-index:2}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .files{background:linear-gradient(180deg,var(--panel2),color-mix(in srgb,var(--panel2) 75%,var(--bg)));border-right-color:var(--edge);box-shadow:inset -1px 0 0 var(--hi)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .side{border-left-color:var(--edge);box-shadow:inset 1px 0 0 var(--hi)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tabs{background:linear-gradient(color-mix(in srgb,var(--panel2) 96%,#fff),var(--panel2));border-bottom-color:var(--edge)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .lcd{border-color:var(--edge);box-shadow:inset 0 2px 5px rgba(0,0,0,.35),0 1px 0 var(--hi)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) select,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) input[type=number],:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .seg{border-color:color-mix(in srgb,var(--line) 60%,var(--edge))}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .b.solid{border-color:color-mix(in srgb,var(--line) 60%,var(--edge));box-shadow:inset 0 1px 0 var(--hi)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tile{border-color:color-mix(in srgb,var(--line) 60%,var(--edge));box-shadow:inset 0 1px 0 var(--hi)}

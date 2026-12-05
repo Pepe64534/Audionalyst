@@ -5,6 +5,35 @@
   const GUT = 56; // left gutter for scales
   const CH_NAMES = { 1: ['M'], 2: ['L', 'R'] };
 
+  /* Workers for the spectrogram (one per spare CPU core, at most 4). null if workers cannot be started. */
+  let specPoolObj;
+  function specPool() {
+    if (specPoolObj !== undefined) return specPoolObj;
+    try {
+      const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+      const ws = [], pend = new Map(); let id = 0, ready = null;
+      const start = () => ready || (ready = AA.asset('spec-worker.js').then((url) => {
+        for (let k = 0; k < n; k++) {
+          const w = new Worker(url);
+          w.onmessage = ({ data }) => { const p = pend.get(data.id); if (!p) return; pend.delete(data.id); data.err ? p.reject(new Error(data.err)) : p.resolve(data.px); };
+          w.onerror = (e) => { for (const p of pend.values()) p.reject(new Error(e.message || 'Worker')); pend.clear(); };
+          ws.push({ w, busy: 0 });
+        }
+      }));
+      specPoolObj = {
+        size: n,
+        async run(job, transfer) {
+          await start();
+          const s = ws.reduce((a, b) => (b.busy < a.busy ? b : a));
+          s.busy++;
+          try { return await new Promise((resolve, reject) => { const k = ++id; job.id = k; pend.set(k, { resolve, reject }); s.w.postMessage(job, transfer); }); }
+          finally { s.busy--; }
+        },
+      };
+    } catch (e) { specPoolObj = null; }
+    return specPoolObj;
+  }
+
   class Display {
     constructor(app) {
       this.app = app;
@@ -14,6 +43,8 @@
       this.amp = 'lin'; this.gain = 1;
       this.spec = { size: 2048, window: 'blackmanharris', scale: 'lin', range: 120, map: 'inferno' };
       this.sel = null; this.cursor = 0; this.playhead = null; this.hover = null;
+      // measuring cursors like on a scope: time A/B, level Y1/Y2 (linear amplitude), frequency F1/F2 (Hz)
+      this.curs = { on: false, t: true, y: true, f: true, a: 0, b: 0, y1: 0.5, y2: -0.5, f1: 1000, f2: 10000 };
       this.specCache = new Map(); this.specGen = 0; this.specTimer = 0;
       this.overviewCache = null;
       this.raf = 0; this.dirty = { main: true, ov: true };
@@ -26,8 +57,17 @@
     setDoc(doc) {
       this.doc = doc; this.sel = null; this.cursor = 0; this.playhead = null; this.hover = null;
       this.specCache.clear(); this.overviewCache = null;
-      if (doc) this.fit();
+      if (doc) { this.fit(); this.resetCursors(); }
       this.invalidate();
+    }
+    /** Put the time cursors at 1/3 and 2/3 of the visible range, frequency cursors at sensible values. */
+    resetCursors() {
+      if (!this.doc) return;
+      const w = this.contentW(), c = this.curs, L = this.doc.length;
+      c.a = Math.max(0, Math.min(L, Math.round(this.xToSample(GUT + w / 3))));
+      c.b = Math.max(0, Math.min(L, Math.round(this.xToSample(GUT + 2 * w / 3))));
+      const nyq = this.doc.sr / 2;
+      c.f1 = Math.min(1000, nyq * 0.25); c.f2 = Math.min(10000, nyq * 0.75);
     }
     get names() {
       const d = this.doc; if (!d) return [];
@@ -62,13 +102,17 @@
 
     /* ---------- layout ---------- */
     lanes(h) {
-      const n = this.doc ? this.doc.channels.length : 2, out = [];
+      // channels switched off in the channel menu (doc.hidden, a Set) get no lanes; the others share the height
+      const all = this.doc ? this.doc.channels.length : 2, hid = this.doc && this.doc.hidden;
+      const vis = Array.from({ length: all }, (_, c) => c).filter(c => !(hid && hid.has(c)));
+      const n = vis.length, out = [];
+      if (!n) return out;
       const mode = this.mode;
       const waveH = mode === 'wave' ? h / n : mode === 'spec' ? 0 : (h * 0.42) / n;
       const specH = mode === 'spec' ? h / n : mode === 'wave' ? 0 : (h * 0.58) / n;
       let y = 0;
-      if (waveH) for (let c = 0; c < n; c++) { out.push({ type: 'wave', ch: c, y: Math.round(y), h: Math.round(y + waveH) - Math.round(y) }); y += waveH; }
-      if (specH) for (let c = 0; c < n; c++) { out.push({ type: 'spec', ch: c, y: Math.round(y), h: Math.round(y + specH) - Math.round(y) }); y += specH; }
+      if (waveH) for (const c of vis) { out.push({ type: 'wave', ch: c, y: Math.round(y), h: Math.round(y + waveH) - Math.round(y) }); y += waveH; }
+      if (specH) for (const c of vis) { out.push({ type: 'spec', ch: c, y: Math.round(y), h: Math.round(y + specH) - Math.round(y) }); y += specH; }
       return out;
     }
 
@@ -79,6 +123,7 @@
       if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
     }
     draw() {
+      if (!this.cvMain.offsetParent) return; // view hidden (other tool open): redrawn by the ResizeObserver when shown
       if (this.dirty.main) { this.drawMain(); this.drawRuler(); this.drawOverview(); this.app.onViewChanged && this.app.onViewChanged(); }
       this.drawOverlay();
       this.dirty.main = false; this.dirty.ov = false;
@@ -93,6 +138,10 @@
       const lanes = this.lanes(h);
       this._lanes = lanes;
       ctx.font = '11px ' + U.cssVar('--mono');
+      if (!lanes.length) {
+        ctx.fillStyle = css.ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '14px ' + U.cssVar('--font');
+        ctx.fillText(AA.t('Alle Kanäle ausgeblendet. Im Menü „Kanäle“ wieder einschalten.'), w / 2, h / 2);
+      }
       for (const ln of lanes) {
         if (ln.type === 'wave') this.drawWave(ctx, ln, w, css); else this.drawSpecLane(ctx, ln, w, css);
         // separator
@@ -114,6 +163,16 @@
       return mid - Math.max(-1.02, Math.min(1.02, v * this.gain)) * half;
     }
 
+    /** Inverse of ampToY (for dragging level cursors). */
+    yToAmp(y, ln) {
+      const mid = ln.y + ln.h / 2, half = ln.h / 2 - 3, m = (mid - y) / half;
+      if (this.amp === 'db') {
+        const a = Math.min(1, Math.abs(m)); if (a <= 0) return 0;
+        return Math.sign(m) * Math.pow(10, (a - 1) * 72 / 20);
+      }
+      return m / this.gain;
+    }
+
     drawWave(ctx, ln, w, css) {
       const d = this.doc, x = d.channels[ln.ch], spp = this.spp;
       ctx.save();
@@ -121,7 +180,7 @@
       ctx.fillStyle = css.lane; ctx.fillRect(GUT, ln.y, w - GUT, ln.h);
       ctx.fillStyle = css.panel2; ctx.fillRect(0, ln.y, GUT - 1, ln.h);
       // grid + scale labels
-      const marks = this.amp === 'db' ? [[1, '0'], [0.5012, '−6'], [0.2512, '−12'], [0.0631, '−24'], [0.004, '−48']] : [[1, '1,0'], [0.5, '0,5']];
+      const marks = this.amp === 'db' ? [[1, '0'], [0.5012, '−6'], [0.2512, '−12'], [0.0631, '−24'], [0.004, '−48']] : [[1, U.num(1, 1)], [0.5, U.num(0.5, 1)]];
       ctx.fillStyle = css.grid;
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       for (const [v, label] of marks) {
@@ -221,21 +280,44 @@
       ctx.fillStyle = css.ink2; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       const nyq = this.doc.sr / 2;
       let ticks = [];
-      if (this.spec.scale === 'log') ticks = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].filter(f => f < nyq);
+      // log scale: most important first (decades), the rest only where there is room
+      if (this.spec.scale === 'log') ticks = [1000, 100, 10000, 20, 200, 2000, 20000, 50, 500, 5000, 50000, 100000].filter(f => f < nyq);
       else { const st = U.niceStep(nyq, Math.max(2, Math.floor(ln.h / 28))); for (let f = st; f < nyq * 0.999; f += st) ticks.push(f); }
+      const GAP = 13, used = []; // labels at least one text line apart, so they never overlap
       for (const f of ticks) {
         const y = this.freqToY(f, ln);
-        if (y < ln.y + 8 || y > ln.y + ln.h - 6) continue;
+        if (y < ln.y + 7 || y > ln.y + ln.h - 6) continue;
+        if (used.some(u => Math.abs(u - y) < GAP)) continue;
+        used.push(y);
         ctx.fillText(U.hzShort(f), GUT - 6, y);
         ctx.fillRect(GUT - 4, Math.round(y), 3, 1);
       }
       this.laneLabel(ctx, ln, css, this.names[ln.ch]);
     }
 
+    // continuous follow during playback: render ahead of the view so the scrolling image stays filled
+    specAhead() { const a = this.app; return !!(a && a.player && a.player.playing && a.settings && a.settings.follow === 'center'); }
+    specCovered() {
+      const cw = Math.round(this.contentW());
+      for (const ln of (this._lanes || [])) {
+        if (ln.type !== 'spec') continue;
+        const c = this.specCache.get(ln.ch);
+        if (!c || c.key !== this.specKey(ln, cw) || c.spp !== this.spp) return false;
+        // visible range plus half a page of reserve must lie inside the cached image
+        if (this.start < c.start || this.start + 1.5 * cw * this.spp > c.start + c.canvas.width * c.spp) return false;
+      }
+      return true;
+    }
     scheduleSpec() {
+      if (!this.doc || this.mode === 'wave') { clearTimeout(this.specTimer); return; }
+      if (this.specAhead()) {
+        // no debounce while following: the view moves every frame, so a reset timer would never fire
+        if (this.specBusy || this.specTimer || this.specCovered()) return;
+        this.specTimer = setTimeout(() => { this.specTimer = 0; this.computeSpec(); }, 0);
+        return;
+      }
       clearTimeout(this.specTimer);
-      if (!this.doc || this.mode === 'wave') return;
-      this.specTimer = setTimeout(() => this.computeSpec(), 90);
+      this.specTimer = setTimeout(() => { this.specTimer = 0; this.computeSpec(); }, 90);
     }
 
     async computeSpec() {
@@ -244,56 +326,84 @@
       if (!lanes.length) return;
       const d = this.doc, cw = Math.round(this.contentW());
       const start = this.start, spp = this.spp;
-      const N = this.spec.size, win = AA.dsp.getWindow(this.spec.window, N), fft = AA.dsp.getFFT(N);
-      const norm = 4 / (win.sum * win.sum), range = this.spec.range, lut = U.colormap(this.spec.map);
-      const buf = new Float64Array(N), pw = new Float64Array(N / 2 + 1), acc = new Float64Array(N / 2 + 1);
-      for (const ln of lanes) {
-        const key = this.specKey(ln, cw);
-        const cached = this.specCache.get(ln.ch);
-        if (cached && cached.key === key && cached.start === start && cached.spp === spp) continue;
-        const H = ln.h, cv = document.createElement('canvas'); cv.width = cw; cv.height = H;
-        const cx = cv.getContext('2d'), img = cx.createImageData(cw, H), px = new Uint32Array(img.data.buffer);
-        // row -> bin range table
-        const rows = new Int32Array(H * 2);
-        for (let y = 0; y < H; y++) {
-          const fa = this.yToFreq(ln.y + y + 1, ln), fb = this.yToFreq(ln.y + y, ln);
-          let k0 = Math.round(fa / d.sr * N), k1 = Math.round(fb / d.sr * N);
-          k0 = Math.max(0, Math.min(N / 2, k0)); k1 = Math.max(k0, Math.min(N / 2, k1));
-          rows[2 * y] = k0; rows[2 * y + 1] = k1;
-        }
-        const x = d.channels[ln.ch];
-        const per = spp > N ? Math.min(4, Math.ceil(spp / N)) : 1;
-        let t0 = performance.now();
-        for (let col = 0; col < cw; col++) {
-          const colStart = start + col * spp;
-          acc.fill(0);
-          for (let f = 0; f < per; f++) {
-            const center = Math.round(colStart + (f + 0.5) * spp / per);
-            const o = center - N / 2;
-            if (center < 0 || center >= d.length) { continue; }
-            for (let i = 0; i < N; i++) { const idx = o + i; buf[i] = idx >= 0 && idx < d.length ? x[idx] * win.data[i] : 0; }
-            fft.power(buf, pw);
-            for (let k = 0; k <= N / 2; k++) if (pw[k] > acc[k]) acc[k] = pw[k];
-          }
+      const ahead = this.specAhead(), iw = ahead ? cw * 3 : cw; // image width: three pages ahead while following
+      const N = this.spec.size, range = this.spec.range, lut = U.colormap(this.spec.map);
+      const per = spp > N ? Math.min(4, Math.ceil(spp / N)) : 1;
+      const pool = specPool(), K = pool ? pool.size : 1;
+      this.specBusy = true;
+      try {
+        const work = [];
+        for (const ln of lanes) {
+          const key = this.specKey(ln, cw);
+          const cached = this.specCache.get(ln.ch);
+          if (cached && !cached.partial && cached.key === key && cached.start === start && cached.spp === spp && cached.canvas.width >= iw) continue;
+          const H = ln.h, cv = document.createElement('canvas'); cv.width = iw; cv.height = H;
+          const cx = cv.getContext('2d');
+          // row -> bin range table
+          const rows = new Int32Array(H * 2);
           for (let y = 0; y < H; y++) {
-            const k0 = rows[2 * y], k1 = rows[2 * y + 1];
-            let m = acc[k0]; for (let k = k0 + 1; k <= k1; k++) if (acc[k] > m) m = acc[k];
-            const dbv = m > 0 ? 10 * Math.log10(m * norm) : -400;
-            let ci = Math.round((dbv + range) / range * 255);
-            ci = ci < 0 ? 0 : ci > 255 ? 255 : ci;
-            px[y * cw + col] = lut[ci];
+            const fa = this.yToFreq(ln.y + y + 1, ln), fb = this.yToFreq(ln.y + y, ln);
+            let k0 = Math.round(fa / d.sr * N), k1 = Math.round(fb / d.sr * N);
+            k0 = Math.max(0, Math.min(N / 2, k0)); k1 = Math.max(k0, Math.min(N / 2, k1));
+            rows[2 * y] = k0; rows[2 * y + 1] = k1;
           }
-          if (performance.now() - t0 > 30) {
-            await new Promise(r => setTimeout(r, 0));
+          // scrolled by whole pixels with the same zoom: keep the columns already computed, compute only the new ones
+          let need = [[0, iw]];
+          if (cached && !cached.partial && cached.key === key && cached.spp === spp) {
+            const sh = (start - cached.start) / spp, r = Math.round(sh);
+            if (Math.abs(sh - r) < 1e-6) {
+              const a = Math.max(0, -r), b = Math.min(iw, cached.canvas.width - r);
+              if (b - a > 0) {
+                cx.drawImage(cached.canvas, a + r, 0, b - a, H, a, 0, b - a, H);
+                need = [[0, a], [b, iw]].filter(([u, v]) => v > u);
+              }
+            }
+          }
+          const entry = { key, start, spp, canvas: cv, partial: true, left: 0 };
+          this.specCache.set(ln.ch, entry);
+          const chunk = Math.max(48, Math.ceil(iw / (K * 2)));
+          for (const [u, v] of need) for (let c0 = u; c0 < v; c0 += chunk) {
+            const c1 = Math.min(v, c0 + chunk);
+            work.push({ ln, entry, cx, H, rows, c0, c1 }); entry.left++;
+          }
+          if (!entry.left) entry.partial = false;
+        }
+        const x = (ln) => d.channels[ln.ch];
+        const job = (t) => {
+          // samples this chunk needs (plus half an FFT on each side)
+          const s0 = Math.max(0, Math.floor(start + t.c0 * spp) - N), s1 = Math.min(d.length, Math.ceil(start + t.c1 * spp) + N);
+          return { x: x(t.ln).slice(s0, Math.max(s0, s1)), off: s0, len: d.length, start, spp, c0: t.c0, c1: t.c1, N, win: this.spec.window, per, rows: t.rows, H: t.H, range, lut };
+        };
+        const done = (t, px) => {
+          if (gen !== this.specGen) return;
+          const w = t.c1 - t.c0;
+          t.cx.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, t.H), t.c0, 0);
+          if (--t.entry.left === 0) t.entry.partial = false;
+          this.dirty.main = true; this.invalidate('main');
+        };
+        if (pool) {
+          let i = 0;
+          const next = async () => {
+            while (i < work.length && gen === this.specGen) {
+              const t = work[i++], j = job(t);
+              const px = await pool.run(j, [j.x.buffer]);
+              done(t, px);
+            }
+          };
+          await Promise.all(Array.from({ length: K }, next));
+        } else {
+          // no workers: compute on the page, in small pieces so the page stays responsive
+          for (const t of work) {
             if (gen !== this.specGen) return;
-            t0 = performance.now();
+            done(t, AA.specKernel(job(t)));
+            await new Promise(r => setTimeout(r, 0));
           }
         }
-        cx.putImageData(img, 0, 0);
-        this.specCache.set(ln.ch, { key, start, spp, canvas: cv });
-        this.dirty.main = true; this.invalidate('main');
-        if (gen !== this.specGen) return;
-      }
+      } catch (e) {
+        console.warn('Spektrogramm:', e);
+        // workers failed (e.g. could not be started): compute on the page from now on
+        if (pool && gen === this.specGen) { specPoolObj = null; this.specBusy = false; this.specCache.clear(); this.scheduleSpec(); }
+      } finally { if (gen === this.specGen) this.specBusy = false; }
     }
 
     /** Level in dB at frequency f near sample s for hover readout. */
@@ -321,6 +431,7 @@
           if (this.sampleToX(sel.b) <= w) ctx.fillRect(Math.round(x2), 0, 1, h);
         }
       }
+      if (this.curs.on) this.drawCursors(ctx, w, h);
       const cx = this.sampleToX(this.cursor);
       if (cx >= GUT && cx <= w) { ctx.fillStyle = U.cssVar('--cursor'); ctx.fillRect(Math.round(cx), 0, 1, h); }
       if (this.playhead != null) {
@@ -335,6 +446,68 @@
       }
       // overview viewport
       this.drawOverviewViewport();
+    }
+
+    /* ---------- measuring cursors ---------- */
+    drawCursors(ctx, w, h) {
+      const c = this.curs, lanes = this._lanes || [];
+      const colT = U.cssVar('--focus'), colY = U.cssVar('--warn'), colF = U.cssVar('--good');
+      ctx.save();
+      ctx.font = '600 10.5px ' + U.cssVar('--mono'); ctx.textBaseline = 'middle';
+      const tag = (txt, x, y, col, align) => {
+        const tw = ctx.measureText(txt).width + 8, bx = align === 'right' ? x - tw : x;
+        ctx.fillStyle = col; ctx.fillRect(bx, y - 7, tw, 14);
+        ctx.fillStyle = U.cssVar('--bg'); ctx.textAlign = 'left'; ctx.fillText(txt, bx + 4, y + 0.5);
+      };
+      // horizontal: level cursors in waveform lanes, frequency cursors in spectrogram lanes
+      ctx.setLineDash([5, 3]); ctx.lineWidth = 1;
+      for (const ln of lanes) {
+        if (ln.type === 'wave' ? !c.y : !c.f) continue;
+        const items = ln.type === 'wave' ? [['Y1', this.ampToY(c.y1, ln)], ['Y2', this.ampToY(c.y2, ln)]] : [['F1', this.freqToY(c.f1, ln)], ['F2', this.freqToY(c.f2, ln)]];
+        const col = ln.type === 'wave' ? colY : colF;
+        items.forEach(([name, y0], i) => {
+          if (y0 < ln.y || y0 > ln.y + ln.h) return;
+          const y = Math.round(y0) + 0.5;
+          ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(GUT, y); ctx.lineTo(w, y); ctx.stroke();
+          // second tag sits further left so the two never cover each other
+          ctx.setLineDash([]); tag(name, w - 2 - i * 28, Math.min(ln.y + ln.h - 8, Math.max(ln.y + 8, y)), col, 'right'); ctx.setLineDash([5, 3]);
+        });
+      }
+      ctx.setLineDash([]);
+      // vertical: time cursors A and B
+      for (const [name, smp] of c.t ? [['A', c.a], ['B', c.b]] : []) {
+        const x = this.sampleToX(smp);
+        if (x < GUT || x > w) continue;
+        ctx.fillStyle = colT; ctx.fillRect(Math.round(x), 0, 1, h);
+        tag(name, Math.round(x) + 1, 8, colT, 'left');
+      }
+      ctx.restore();
+    }
+
+    /** Which cursor is under the mouse (within a few pixels)? */
+    hitCursor(p) {
+      const c = this.curs; if (!c.on || !this.doc || p.x < GUT) return null;
+      const da = Math.abs(this.sampleToX(c.a) - p.x), db = Math.abs(this.sampleToX(c.b) - p.x);
+      if (c.t && Math.min(da, db) <= 5) return { k: db < da ? 'b' : 'a' };
+      const ln = this.laneAt(p.y); if (!ln) return null;
+      if (ln.type === 'wave' ? !c.y : !c.f) return null;
+      if (ln.type === 'wave') { for (const k of ['y1', 'y2']) if (Math.abs(this.ampToY(c[k], ln) - p.y) <= 5) return { k, ln }; }
+      else for (const k of ['f1', 'f2']) if (Math.abs(this.freqToY(c[k], ln) - p.y) <= 5) return { k, ln };
+      return null;
+    }
+    moveCursor(hit, p) {
+      const c = this.curs, d = this.doc;
+      if (hit.k === 'a' || hit.k === 'b') c[hit.k] = Math.round(Math.min(Math.max(this.xToSample(p.x), 0), d.length));
+      else if (hit.k[0] === 'y') c[hit.k] = Math.max(-1, Math.min(1, this.yToAmp(Math.min(Math.max(p.y, hit.ln.y), hit.ln.y + hit.ln.h), hit.ln)));
+      else c[hit.k] = Math.max(0, Math.min(d.sr / 2, this.yToFreq(Math.min(Math.max(p.y, hit.ln.y), hit.ln.y + hit.ln.h), hit.ln)));
+      this.app.onCursors && this.app.onCursors();
+      this.invalidate('ov');
+    }
+    /** Set time cursor A or B at a sample position (keys A/B). */
+    setTimeCursor(k, s) {
+      if (!this.doc) return;
+      this.curs[k] = Math.round(Math.min(Math.max(s, 0), this.doc.length));
+      this.app.onCursors && this.app.onCursors(); this.invalidate('ov');
     }
 
     /* ---------- ruler ---------- */
@@ -417,6 +590,8 @@
         ov.focus({ preventScroll: true });
         const p = pos(e); if (p.x < GUT) return;
         ov.setPointerCapture(e.pointerId);
+        const hit = this.hitCursor(p);
+        if (hit) { drag = { cur: hit }; return; }
         const s = Math.round(Math.min(Math.max(this.xToSample(p.x), 0), this.doc.length));
         if (e.shiftKey) {
           const anchor = this.sel ? (Math.abs(s - this.sel.a) < Math.abs(s - this.sel.b) ? this.sel.b : this.sel.a) : this.cursor;
@@ -427,7 +602,8 @@
       ov.addEventListener('pointermove', (e) => {
         if (!this.doc) return;
         const p = pos(e);
-        if (drag) {
+        if (drag && drag.cur) { this.moveCursor(drag.cur, p); }
+        else if (drag) {
           if (Math.abs(p.x - drag.x0) > 3) drag.moved = true;
           if (drag.moved) {
             const s = Math.round(Math.min(Math.max(this.xToSample(p.x), 0), this.doc.length));
@@ -435,12 +611,14 @@
             if (p.x > ov.clientWidth - 10) this.scrollBy(20); else if (p.x < GUT + 4) this.scrollBy(-20);
           }
         }
+        if (!drag) { const hc = this.hitCursor(p); ov.style.cursor = !hc ? '' : (hc.k === 'a' || hc.k === 'b') ? 'ew-resize' : 'ns-resize'; }
         this.hover = { x: p.x, y: p.y, lane: this.laneAt(p.y) };
         this.app.onHover && this.app.onHover(this.hover);
         this.invalidate('ov');
       });
       const end = (e) => {
         if (!drag) return;
+        if (drag.cur) { drag = null; return; }
         if (!drag.moved) { this.sel = null; this.setCursor(drag.anchor); this.app.onSelection && this.app.onSelection(null); }
         else { this.app.onSelection && this.app.onSelection(this.sel); }
         drag = null; this.invalidate('ov');

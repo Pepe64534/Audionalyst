@@ -1,9 +1,8 @@
 /* Application: file queue, decoding (ffmpeg.wasm with fallback), analysis worker, panels, keyboard, themes. */
 (function (AA) {
   'use strict';
-  const U = AA.ui, P = AA.panels, $ = U.$;
-  const BASE = new URL('.', location.href).href;
-  const DEFAULTS = { clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, skin: 'auto', mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
+  const U = AA.ui, P = AA.panels, $ = U.$, t = (s, v) => AA.t(s, v), L = (s, v) => AA.L(s, v);
+  const DEFAULTS = { follow: 'page', curs: false, cuT: true, cuY: true, cuF: true, cuTU: 'auto', cuYU: 'db', cuFU: 'auto', clipDb: -0.01, clipRun: 3, rms: 'plain', timeFmt: 'hms', silenceDb: -60, maxMin: 90, mode: 'both', amp: 'lin', specSize: 2048, specWin: 'blackmanharris', specScale: 'lin', specRange: 120, specMap: 'inferno', tab: 'info' };
   const MAX_OWN_PARSE = 768 * 1024 * 1024;
 
   const app = {
@@ -14,32 +13,42 @@
 
   /* ---------------- engine ---------------- */
   function startEngine() {
-    app.ff = new AA.FFmpeg(BASE);
-    const st = $('engineState');
-    st.textContent = 'ffmpeg wird geladen …';
+    app.ff = new AA.FFmpeg();
+    renderEngineState();
     app.ff.load().then(() => {
-      app.ffState = 'ready'; st.innerHTML = 'Decoder: <b>ffmpeg ' + U.esc(app.ff.version) + '</b> (lokal, WebAssembly)';
+      app.ffState = 'ready'; renderEngineState();
       if (app.tab === 'ff') renderPane();
     }).catch((e) => {
-      app.ffState = 'error'; app.ffError = 'ffmpeg konnte nicht geladen werden: ' + (e.message || e) + '. WAV/AIFF werden selbst dekodiert, andere Formate über den Browser (weniger genau).';
-      st.innerHTML = '<span class="bad">ffmpeg nicht verfügbar</span>, Notlösung aktiv';
+      app.ffState = 'error'; app.ffError = L('ffmpeg konnte nicht geladen werden: {e}. WAV/AIFF werden selbst dekodiert, andere Formate über den Browser (weniger genau).', { e: e.message || String(e) });
+      renderEngineState();
       if (app.tab === 'ff') renderPane();
     });
-    app.worker = new Worker(new URL('analysis-worker.js', BASE));
     app.wN = 0; app.wPending = new Map();
-    app.worker.onmessage = ({ data }) => {
-      const p = app.wPending.get(data.id); if (!p) return;
-      if (data.type === 'progress') { p.progress && p.progress(data.p, data.label); return; }
-      app.wPending.delete(data.id);
-      data.type === 'error' ? p.reject(new Error(data.error)) : p.resolve(data);
-    };
+    app.workerReady = AA.asset('analysis-worker.js').then((url) => {
+      app.worker = new Worker(url);
+      app.worker.onmessage = ({ data }) => {
+        const p = app.wPending.get(data.id); if (!p) return;
+        if (data.type === 'progress') { p.progress && p.progress(data.p, data.label); return; }
+        app.wPending.delete(data.id);
+        data.type === 'error' ? p.reject(new Error(data.error)) : p.resolve(data);
+      };
+    });
   }
-  function work(msg, transfer, progress) {
+  function renderEngineState() {
+    const st = $('engineState');
+    st.innerHTML = app.ffState === 'ready' ? t('Decoder: {d} (lokal, WebAssembly)', { d: '<b>ffmpeg ' + U.esc(app.ff.version) + '</b>' })
+      : app.ffState === 'error' ? '<span class="bad">' + U.esc(t('ffmpeg nicht verfügbar')) + '</span>, ' + U.esc(t('Notlösung aktiv'))
+        : U.esc(t('ffmpeg wird geladen …'));
+  }
+  async function work(msg, transfer, progress) {
+    await app.workerReady;
     return new Promise((resolve, reject) => { const id = ++app.wN; app.wPending.set(id, { resolve, reject, progress }); app.worker.postMessage(Object.assign({ id }, msg), transfer || []); });
   }
 
   /* ---------------- file list ---------------- */
   function addFiles(files) {
+    if (AA.suite && AA.suite.current !== 'analyser') AA.suite.go('analyser');
+    if (!app.ff) startEngine();
     const added = [];
     for (const f of files) {
       const doc = { id: app.nextId++, file: f, name: f.name, size: f.size, status: 'wartet', progress: 0, audioIndex: 0 };
@@ -54,13 +63,13 @@
     const el = $('flist');
     el.innerHTML = app.docs.map(d => {
       const isVideo = d.probe && d.probe.streams && d.probe.streams.some(s => s.codec_type === 'video' && !(s.disposition && s.disposition.attached_pic));
-      const sub1 = d.error ? '<span class="bad">' + U.esc(d.error.split('\n')[0]) + '</span>' : d.summary ? U.esc(d.summary) : U.esc(d.status);
-      const sub2 = d.length ? U.dur(d.length / d.sr) + ' · ' + U.hz(d.sr) + ' · ' + d.channels.length + ' K' : (d.status === 'bereit' ? 'keine Tonspur' : '');
+      const sub1 = d.error ? '<span class="bad">' + U.esc(d.error.split('\n')[0]) + '</span>' : d.summary ? U.esc(d.summary) : U.esc(t(d.status));
+      const sub2 = d.length ? U.dur(d.length / d.sr) + ' · ' + U.hz(d.sr) + ' · ' + t('{n} K', { n: d.channels.length }) : (d.status === 'bereit' ? t('keine Tonspur') : '');
       const busy = d.status !== 'bereit' && !d.error;
       return `<div class="fi ${app.cur === d ? 'on' : ''}" role="option" tabindex="0" aria-selected="${app.cur === d}" data-id="${d.id}">
         <span class="ic"><svg class="i"><use href="#${isVideo ? 'i-film' : 'i-note'}"/></svg></span>
         <span class="nm" title="${U.esc(d.name)}">${U.esc(d.name)}</span>
-        <button class="b x" data-close="${d.id}" title="Schließen" aria-label="Datei schließen"><svg class="i"><use href="#i-x"/></svg></button>
+        <button class="b x" data-close="${d.id}" title="${U.esc(t('Schließen'))}" aria-label="${U.esc(t('Datei schließen'))}"><svg class="i"><use href="#i-x"/></svg></button>
         <span class="sub">${sub1}</span><span class="sub">${sub2}</span>
         ${busy ? `<span class="bar"><i style="width:${Math.round(d.progress * 100)}%"></i></span>` : ''}
       </div>`;
@@ -69,18 +78,32 @@
 
   function select(doc) {
     app.cur = doc;
+    setTimeout(updateCursors, 0);
     app.player.setDoc(doc && doc.channels && doc.status === 'bereit' ? docView(doc) : null);
     app.display.setDoc(doc && doc.channels && doc.status === 'bereit' ? docView(doc) : null);
     $('empty').style.display = doc ? 'none' : '';
+    renderChMenu();
     updateLcd(); renderList(); renderPane(); updateStatus();
     showBusy(doc && doc.status !== 'bereit' && !doc.error ? doc : null);
   }
-  function docView(d) { return { channels: d.channels, sr: d.sr, length: d.length, pyramid: d.pyramid, chNames: AA.shortNames(d.chNames, d.channels.length) }; }
+    const CH_DESC = { L: 'Front links', R: 'Front rechts', C: 'Center', LFE: 'Subwoofer (LFE)', Ls: 'Surround links', Rs: 'Surround rechts', Lss: 'Seite links', Rss: 'Seite rechts', Cs: 'Surround Mitte', Lc: 'Front links innen', Rc: 'Front rechts innen', Mono: 'Mono' };
+  function renderChMenu() {
+    const d = app.cur, ok = d && d.channels && d.channels.length > 1 && d.status === 'bereit';
+    $('chWrap').hidden = !ok;
+    if (!ok) { $('chMenu').hidden = true; return; }
+    d.hidden = d.hidden || new Set();
+    const names = AA.shortNames(d.chNames, d.channels.length), on = d.channels.length - d.hidden.size;
+    $('chCount').textContent = t('{a} von {b}', { a: on, b: d.channels.length });
+    $('bCh').classList.toggle('on', d.hidden.size > 0);
+    $('chList').innerHTML = names.map((nm, c) => `<label><input type="checkbox" data-c="${c}"${d.hidden.has(c) ? '' : ' checked'}><span class="nm">${U.esc(nm)}</span><span class="ds">${CH_DESC[nm] ? U.esc(t(CH_DESC[nm])) : ''}</span></label>`).join('');
+  }
+  function chChanged() { const D = app.display; D.specCache.clear(); D.invalidate(); renderChMenu(); }
+  function docView(d) { d.hidden = d.hidden || new Set(); return { channels: d.channels, sr: d.sr, length: d.length, pyramid: d.pyramid, chNames: AA.shortNames(d.chNames, d.channels.length), hidden: d.hidden }; }
 
   function closeDoc(id) {
     const i = app.docs.findIndex(d => d.id === id); if (i < 0) return;
     const d = app.docs[i];
-    if (d.status !== 'bereit' && !d.error) { U.toast('Datei wird noch verarbeitet'); return; }
+    if (d.status !== 'bereit' && !d.error) { U.toast(t('Datei wird noch verarbeitet')); return; }
     app.docs.splice(i, 1);
     if (app.cur === d) { app.player.stop(true); select(app.docs[i] || app.docs[i - 1] || null); }
     else renderList();
@@ -132,7 +155,7 @@
         setProg(doc, 0.1, 'ffprobe');
         mount = await app.ff.mount(doc.file);
         try { doc.probe = await app.ff.probe(mount.path); }
-        catch (e) { doc.warnings = (doc.warnings || []).concat('ffprobe: ' + e.message); }
+        catch (e) { doc.warnings = (doc.warnings || []).concat(L('ffprobe: {e}', { e: e.message })); }
         const streams = (doc.probe && doc.probe.streams) || [];
         const auds = streams.filter(s => s.codec_type === 'audio');
         audio = auds[doc.audioIndex || 0] || null;
@@ -140,11 +163,11 @@
         renderList();
         if (!audio) {
           await app.ff.unmount(mount.dir);
-          if (!streams.length) throw new Error('Keine lesbaren Streams (Format nicht erkannt oder Datei defekt)');
+          if (!streams.length) throw new Error(t('Keine lesbaren Streams (Format nicht erkannt oder Datei defekt)'));
           doc.status = 'bereit'; doc.progress = 1; finish(doc); return;
         }
         const ch = +audio.channels, sr = +audio.sample_rate;
-        if (!ch || !sr) throw new Error('Tonspur ohne Kanäle oder Samplerate (Datei leer oder beschädigt)');
+        if (!ch || !sr) throw new Error(t('Tonspur ohne Kanäle oder Samplerate (Datei leer oder beschädigt)'));
         const durS = doc.probe.format && +doc.probe.format.duration || (doc.own && doc.own.duration) || 0;
         const maxS = app.settings.maxMin * 60;
         const opts = { stream: doc.audioIndex || 0, channels: ch };
@@ -159,8 +182,8 @@
         doc.channels = dec.channels; doc.length = dec.length; doc.sr = sr;
         doc.layout = audio.channel_layout;
         doc.chNames = AA.layoutNames(audio.channel_layout, ch);
-        doc.decode = { engine: 'ffmpeg ' + app.ff.version + ' (WebAssembly)', logs: dec.logs, truncated: doc.truncated };
-        if (!dec.length) throw new Error('ffmpeg lieferte keine Samples:\n' + (dec.logs || []).slice(-10).join('\n'));
+        doc.decode = { engine: L('ffmpeg {v} (WebAssembly)', { v: app.ff.version }), logs: dec.logs, truncated: doc.truncated };
+        if (!dec.length) throw new Error(t('ffmpeg lieferte keine Samples:') + '\n' + (dec.logs || []).slice(-10).join('\n'));
       } else {
         await fallbackDecode(doc);
       }
@@ -194,8 +217,8 @@
 
   function summary(doc, a) {
     const p = doc.probe || {}, f = p.format || {}, own = doc.own || {};
-    const cont = own.container && !own.error ? own.container.replace(/ \(.*\)$/, '') : (f.format_name || '').split(',')[0].toUpperCase();
-    let codec = a ? (a.profile && a.codec_name === 'aac' ? 'AAC ' + a.profile : (own.codec && !own.error ? own.codec : a.codec_long_name || a.codec_name)) : 'keine Tonspur';
+    const cont = own.container && !own.error ? AA.T(own.container).replace(/ \(.*\)$/, '') : (f.format_name || '').split(',')[0].toUpperCase();
+    let codec = a ? (a.profile && a.codec_name === 'aac' ? 'AAC ' + a.profile : (own.codec && !own.error ? AA.T(own.codec) : a.codec_long_name || a.codec_name)) : t('keine Tonspur');
     if (a && /^pcm_/.test(a.codec_name)) codec = 'Linear PCM (' + (a.codec_name.replace('pcm_', '').replace(/^s/, '').replace(/le$/, ' LE').replace(/be$/, ' BE').replace(/^f/, 'Float ')) + ')';
     return cont + ' / ' + codec;
   }
@@ -206,7 +229,7 @@
       setProg(doc, 0.3, 'dekodiere PCM selbst');
       const r = AA.pcm.decode(new DataView(doc._buf), own);
       doc.channels = r.channels; doc.length = r.length; doc.sr = r.sampleRate;
-      doc.decode = { engine: 'eigener PCM-Decoder (bitgenau)' };
+      doc.decode = { engine: L('eigener PCM-Decoder (bitgenau)') };
     } else {
       setProg(doc, 0.3, 'dekodiere über Browser');
       const buf = await doc.file.arrayBuffer();
@@ -216,8 +239,8 @@
       const ab = await ctx.decodeAudioData(buf);
       doc.channels = []; for (let c = 0; c < ab.numberOfChannels; c++) doc.channels.push(new Float32Array(ab.getChannelData(c)));
       doc.length = ab.length; doc.sr = ab.sampleRate;
-      doc.decode = { engine: 'Browser-Decoder (Notlösung, Werte können abweichen)' };
-      doc.warnings = (doc.warnings || []).concat('Dekodiert vom Browser statt ffmpeg: Encoder-Delay und Resampling können die Messung beeinflussen.');
+      doc.decode = { engine: L('Browser-Decoder (Notlösung, Werte können abweichen)') };
+      doc.warnings = (doc.warnings || []).concat(L('Dekodiert vom Browser statt ffmpeg: Encoder-Delay und Resampling können die Messung beeinflussen.'));
     }
     doc.chNames = AA.layoutNames(null, doc.channels.length);
     doc.summary = (own.container || '?') + ' / ' + (own.codec || '?');
@@ -230,14 +253,14 @@
     b.classList.add('on');
     $('busyText').textContent = doc.name;
     $('busyBar').style.width = Math.round(doc.progress * 100) + '%';
-    $('busySub').textContent = doc.status + ' …';
+    $('busySub').textContent = t(doc.status) + ' …';
   }
 
   /* ---------------- panes ---------------- */
   function renderPane() {
     const pane = $('pane'), d = app.cur;
-    document.querySelectorAll('.tab').forEach(t => { t.classList.toggle('on', t.dataset.t === app.tab); t.setAttribute('aria-selected', t.dataset.t === app.tab); });
-    if (d && d.error) { pane.innerHTML = `<h3>Fehler</h3><p class="err">${U.esc(d.error)}</p>` + (app.tab === 'info' && (d.probe || d.own) ? P.infoHtml(d) : ''); return; }
+    document.querySelectorAll('.tab').forEach(t => { t.classList.toggle('on', t.dataset.tab === app.tab); t.setAttribute('aria-selected', t.dataset.tab === app.tab); });
+    if (d && d.error) { pane.innerHTML = `<h3>${U.esc(t('Fehler'))}</h3><p class="err">${U.esc(d.error)}</p>` + (app.tab === 'info' && (d.probe || d.own) ? P.infoHtml(d) : ''); return; }
     if (app.tab === 'info') { pane.innerHTML = P.infoHtml(d); const s = $('selStream'); if (s) s.onchange = () => switchStream(d, +s.value); }
     else if (app.tab === 'meas') {
       pane.innerHTML = P.measHtml(d, app.measScope, app.settings);
@@ -259,6 +282,8 @@
         cv.onpointerleave = () => { app.specHover = null; drawSpecPane(); };
         requestAnimationFrame(updateSpecPane);
       }
+    } else if (app.tab === 'cur') {
+      pane.innerHTML = P.cursorHtml(d, app.display, app.settings);
     } else if (app.tab === 'ff') {
       pane.innerHTML = P.ffHtml(d, app);
       const b = $('bFfCheck'); if (b) b.onclick = () => ffCheck(d);
@@ -274,12 +299,39 @@
       app.specData = P.computeSpec(d, app.display);
       drawSpecPane();
       const sp = app.specData, info = $('spInfo');
-      if (info) info.textContent = `${U.time(sp.a / d.sr, app.settings.timeFmt, d.sr)} bis ${U.time(sp.b / d.sr, app.settings.timeFmt, d.sr)} · ${sp.frames} Fenster · Auflösung ${U.num(sp.binHz, 2)} Hz/Bin · ENBW ${U.num(sp.enbw, 2)} Bins · Skala: Sinus-Amplitude in dBFS`;
+      if (info) info.textContent = t('{a} bis {b} · {n} Fenster · Auflösung {r} Hz/Bin · ENBW {e} Bins · Skala: Sinus-Amplitude in dBFS', { a: U.time(sp.a / d.sr, app.settings.timeFmt, d.sr), b: U.time(sp.b / d.sr, app.settings.timeFmt, d.sr), n: sp.frames, r: U.num(sp.binHz, 2), e: U.num(sp.enbw, 2) });
       const pk = P.findPeaks(sp, 8), el = $('spPeaks');
-      if (el) el.innerHTML = '<table class="m"><tr><th>#</th><th>Frequenz</th><th>Pegel</th></tr>' + pk.map((p, i) => `<tr><td>${i + 1}</td><td>${U.num(p.hz, p.hz < 100 ? 2 : 1)} Hz</td><td>${U.db(p.db, 2)} dB</td></tr>`).join('') + '</table>';
+      if (el) el.innerHTML = '<table class="m"><tr><th>#</th><th>' + t('Frequenz') + '</th><th>' + t('Pegel') + '</th></tr>' + pk.map((p, i) => `<tr><td>${i + 1}</td><td>${U.num(p.hz, p.hz < 100 ? 2 : 1)} Hz</td><td>${U.db(p.db, 2)} dB</td></tr>`).join('') + '</table>';
     }, 120);
   }
-  function drawSpecPane() { const cv = $('cvSpec'); if (cv && app.specData) P.drawSpec(cv, app.specData, app.specHover); }
+  function drawSpecPane() { const cv = $('cvSpec'); if (cv && app.specData) P.drawSpec(cv, app.specData, app.specHover, app.display.curs); }
+
+  /* ---------------- measuring cursors ---------------- */
+  let curRaf = 0;
+  function updateCursors() {
+    if (curRaf) return;
+    curRaf = requestAnimationFrame(() => {
+      curRaf = 0;
+      const D = app.display, bar = $('curBar');
+      bar.hidden = !D.curs.on;
+      if (D.curs.on) {
+        const r = P.cursorRows(app.cur && app.cur.channels ? app.cur : null, D, app.settings);
+        for (const k of ['T', 'Y', 'F']) ['1', '2', 'D', 'X'].forEach((c, i) => { $('cu' + k + c).textContent = r ? r[k][i] : '–'; });
+        $('curVals').textContent = r ? '' : t('Cursor ein: Linien A/B, Y1/Y2 und F1/F2 mit der Maus ziehen. Tasten A und B setzen die Zeit-Cursor an die Mausposition.');
+      }
+      if (app.tab === 'cur') renderPane();
+      if (app.tab === 'spec') drawSpecPane();
+    });
+  }
+  function toggleCursors(on) {
+    const D = app.display;
+    D.curs.on = on == null ? !D.curs.on : on;
+    app.settings.curs = D.curs.on; U.saveSettings(app.settings);
+    $('bCurs').classList.toggle('on', D.curs.on);
+    if (D.curs.on && D.doc) { const a = D.sampleToX(D.curs.a), b = D.sampleToX(D.curs.b), w = D.contentW() + AA.Display.GUT; if (a < AA.Display.GUT || a > w || b < AA.Display.GUT || b > w) D.resetCursors(); }
+    D.invalidate('ov'); updateCursors();
+  }
+  app.onCursors = updateCursors;
 
   async function ffCheck(d) {
     if (!d || app.ffState !== 'ready') return;
@@ -292,7 +344,7 @@
       const r = await app.ff.exec(args);
       await app.ff.unmount(m.dir);
       d.ffCheck = P.parseFfCheck(r.logs || []);
-      if (d.ffCheck.I == null) d.ffCheck.error = 'Keine ebur128-Zusammenfassung erhalten:\n' + (r.logs || []).slice(-8).join('\n');
+      if (d.ffCheck.I == null) d.ffCheck.error = t('Keine ebur128-Zusammenfassung erhalten:') + '\n' + (r.logs || []).slice(-8).join('\n');
     } catch (e) { d.ffCheck = { error: e.message }; await app.ff.restart().catch(() => { }); }
     d.ffBusy = false;
     if (app.cur === d) renderPane();
@@ -331,7 +383,7 @@
   function updateLcd() {
     const d = app.cur, sr = d && d.sr;
     $('lcdRate').textContent = sr ? U.hz(sr) : '– kHz';
-    $('lcdCh').textContent = d && d.channels ? (d.channels.length === 1 ? 'mono' : d.channels.length === 2 ? 'stereo' : d.channels.length + ' Kanäle') : '–';
+    $('lcdCh').textContent = d && d.channels ? (d.channels.length === 1 ? 'mono' : d.channels.length === 2 ? 'stereo' : t('{n} Kanäle', { n: d.channels.length })) : '–';
     const s = app.display.playhead != null ? app.display.playhead : app.display.cursor;
     $('lcdTime').textContent = sr ? U.time(s / sr, app.settings.timeFmt, sr) : U.time(0, app.settings.timeFmt, 48000);
   }
@@ -340,8 +392,8 @@
     if (!d || !d.channels) { ['stCursor', 'stHover', 'stSel', 'stZoom'].forEach(id => $(id).textContent = '–'); return; }
     const sr = d.sr;
     $('stCursor').textContent = U.time(v.cursor / sr, fmt, sr);
-    $('stSel').textContent = v.sel ? `${U.time(v.sel.a / sr, fmt, sr)} – ${U.time(v.sel.b / sr, fmt, sr)} (${U.time((v.sel.b - v.sel.a) / sr, fmt === 'samples' ? 'samples' : 'sec', sr, 6)}${fmt === 'samples' ? ' Samples' : ' s'})` : '–';
-    $('stZoom').textContent = v.spp >= 1 ? U.num(v.spp, v.spp < 10 ? 2 : 0) + ' Samples/px' : U.num(1 / v.spp, 1) + ' px/Sample';
+    $('stSel').textContent = v.sel ? `${U.time(v.sel.a / sr, fmt, sr)} – ${U.time(v.sel.b / sr, fmt, sr)} (${U.time((v.sel.b - v.sel.a) / sr, fmt === 'samples' ? 'samples' : 'sec', sr, 6)}${fmt === 'samples' ? ' ' + t('Samples') : ' s'})` : '–';
+    $('stZoom').textContent = v.spp >= 1 ? U.num(v.spp, v.spp < 10 ? 2 : 0) + ' ' + t('Samples/px') : U.num(1 / v.spp, 1) + ' ' + t('px/Sample');
   }
   app.onHover = (h) => {
     const d = app.cur, v = app.display;
@@ -369,8 +421,8 @@
   }
 
   async function copy(text) {
-    try { await navigator.clipboard.writeText(text); U.toast('In die Zwischenablage kopiert'); }
-    catch (e) { U.toast('Kopieren nicht erlaubt in diesem Fenster'); }
+    try { await navigator.clipboard.writeText(text); U.toast(t('In die Zwischenablage kopiert')); }
+    catch (e) { U.toast(t('Kopieren nicht erlaubt in diesem Fenster')); }
   }
 
   /* ---------------- playback ---------------- */
@@ -379,7 +431,7 @@
     if (app.player.playing) { app.player.stop(); return; }
     const v = app.display;
     const a = v.sel ? v.sel.a : v.cursor, b = v.sel ? v.sel.b : d.length;
-    try { app.player.play(a >= d.length ? 0 : a, b); } catch (e) { U.toast('Wiedergabe nicht möglich: ' + e.message); return; }
+    try { app.player.play(a >= d.length ? 0 : a, b); } catch (e) { U.toast(t('Wiedergabe nicht möglich: {e}', { e: e.message })); return; }
     setPlayIcon(true);
     tick();
   }
@@ -388,25 +440,30 @@
     const v = app.display;
     if (p == null) { v.playhead = null; v.invalidate('ov'); updateLcd(); return; }
     v.playhead = p;
-    if ($('bFollow').classList.contains('on')) {
+    const fm = app.settings.follow;
+    if (fm === 'page') {   // jump a page when the line leaves the view
       const end = v.start + v.contentW() * v.spp;
       if (p > end || p < v.start) { v.start = p - v.contentW() * v.spp * 0.05; v.clampView(); v.invalidate(); }
+    } else if (fm === 'center') {   // line stays in the middle, the signal moves underneath
+      const s0 = v.start; v.start = p - v.contentW() * v.spp / 2; v.clampView();
+      if (v.start !== s0) v.invalidate();
     }
     v.invalidate('ov'); updateLcd();
     requestAnimationFrame(tick);
   }
   function setPlayIcon(on) { $('bPlay').innerHTML = `<svg class="i f"><use href="#${on ? 'i-pause' : 'i-play'}"/></svg>`; }
 
-  /* ---------------- skins ---------------- */
-  function applySkin() {
-    let s = app.settings.skin;
-    if (s === 'auto') {
-      const vt = document.documentElement.getAttribute('data-theme');
-      s = vt === 'dark' ? 'dunkel' : vt === 'light' ? 'hell' : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dunkel' : 'hell');
-    }
-    document.documentElement.setAttribute('data-skin', s);
-    if (app.display) { app.display.overviewCache = null; app.display.invalidate(); }
+  /* ---------------- theme / language (set by the suite shell) ---------------- */
+  function onTheme() {
+    if (!app.display) return;
+    app.display.overviewCache = null; app.display.invalidate();
     if (app.tab === 'meas' || app.tab === 'spec') requestAnimationFrame(() => { renderPane(); });
+  }
+  function onLang() {
+    if (!app.display) return;
+    renderEngineState(); renderList(); renderPane(); updateLcd(); updateStatus(); updateCursors(); renderChMenu(); if (app.setFollow) app.setFollow(app.settings.follow);
+    app.display.overviewCache = null; app.display.invalidate();
+    if (app.cur) showBusy(app.cur.status !== 'bereit' && !app.cur.error ? app.cur : null);
   }
 
   /* ---------------- init ---------------- */
@@ -421,16 +478,55 @@
 
     // toolbar
     const fi = $('fileInput');
+    $('dzIcon').innerHTML = AA.logo.toolIcon('analyser', 76); // same symbol as on the start page
     $('bOpen').onclick = $('bOpen2').onclick = $('bAdd').onclick = () => fi.click();
     fi.onchange = () => { if (fi.files.length) addFiles([...fi.files]); fi.value = ''; };
     $('bPlay').onclick = togglePlay;
     $('bStop').onclick = () => { app.player.stop(); };
     $('bStart').onclick = () => { if (!app.cur) return; D.setCursor(0); D.start = 0; D.clampView(); D.invalidate(); };
     $('bLoop').onclick = () => { app.player.loop = !app.player.loop; $('bLoop').classList.toggle('on', app.player.loop); };
-    $('bFollow').onclick = () => $('bFollow').classList.toggle('on');
+    // follow the play line: off / page by page / centred
+    const FOLLOW = { off: 'aus', page: 'seitenweise', center: 'mitlaufend' };
+    const setFollow = (m) => {
+      S.follow = FOLLOW[m] ? m : 'page'; save();
+      $('bFollow').classList.toggle('on', S.follow !== 'off');
+      $('followMode').textContent = t(FOLLOW[S.follow]);
+      $('followMenu').querySelectorAll('button').forEach(b => { const on = b.dataset.f === S.follow; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    };
+    const menu = (open) => { $('followMenu').hidden = !open; $('bFollow').setAttribute('aria-expanded', open); };
+    $('bFollow').onclick = (e) => { e.stopPropagation(); menu($('followMenu').hidden); };
+    $('followMenu').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { setFollow(b.dataset.f); menu(false); } };
+    addEventListener('click', (e) => { if (!e.target.closest('.fwrap')) menu(false); });
+    app.cycleFollow = () => setFollow({ off: 'page', page: 'center', center: 'off' }[S.follow]);
+    app.setFollow = setFollow;
+    setFollow(S.follow);
+    // channel menu: show or hide single channels in the display (per file; measurements and playback keep all channels)
+    const chMenu = (open) => { $('chMenu').hidden = !open; $('bCh').setAttribute('aria-expanded', open); };
+    $('bCh').onclick = (e) => { e.stopPropagation(); chMenu($('chMenu').hidden); };
+    $('chMenu').onclick = (e) => e.stopPropagation();
+    $('chMenu').onchange = (e) => { const d = app.cur; if (!d || !d.hidden) return; const c = +e.target.dataset.c; if (e.target.checked) d.hidden.delete(c); else d.hidden.add(c); chChanged(); };
+    $('chAll').onclick = () => { const d = app.cur; if (d && d.hidden) { d.hidden.clear(); chChanged(); } };
+    $('chNone').onclick = () => { const d = app.cur; if (d && d.hidden) { d.channels.forEach((_, c) => d.hidden.add(c)); chChanged(); } };
+    addEventListener('click', (e) => { if (!e.target.closest('.chwrap')) chMenu(false); });
     $('bZin').onclick = () => D.zoomAt(0.5, AA.Display.GUT + D.contentW() / 2);
     $('bZout').onclick = () => D.zoomAt(2, AA.Display.GUT + D.contentW() / 2);
     $('bZfit').onclick = () => D.fit();
+    $('bCurs').onclick = () => toggleCursors();
+    // which cursors are shown, and in which unit
+    if (!['db', 'lin', 'pct'].includes(S.cuYU)) S.cuYU = 'db';   // 'both' existed before the table
+    const cuSync = () => {
+      for (const k of ['T', 'Y', 'F']) {
+        D.curs[k.toLowerCase()] = S['cu' + k];
+        $('cu' + k).checked = S['cu' + k]; $('cu' + k + 'U').value = S['cu' + k + 'U'];
+        $('cuRow' + k).classList.toggle('off', !S['cu' + k]);
+      }
+    };
+    for (const k of ['T', 'Y', 'F']) {
+      $('cu' + k).onchange = (e) => { S['cu' + k] = e.target.checked; cuSync(); save(); D.invalidate('ov'); updateCursors(); };
+      $('cu' + k + 'U').onchange = (e) => { S['cu' + k + 'U'] = e.target.value; save(); updateCursors(); };
+    }
+    cuSync();
+    if (S.curs) toggleCursors(true);
     $('bZsel').onclick = () => { if (D.sel) D.zoomTo(D.sel.a, D.sel.b); };
     $('vol').oninput = (e) => app.player.setVolume(+e.target.value);
     $('lcd').onclick = () => { const order = ['hms', 'sec', 'samples']; S.timeFmt = order[(order.indexOf(S.timeFmt) + 1) % 3]; $('setTime').value = S.timeFmt; save(); updateLcd(); updateStatus(); D.invalidate(); };
@@ -441,7 +537,7 @@
       b.onclick = () => { S.mode = D.mode = b.dataset.v; document.querySelectorAll('#segMode button').forEach(x => x.classList.toggle('on', x === b)); $('specCtl').hidden = S.mode === 'wave'; save(); D.specCache.clear(); D.invalidate(); };
     });
     $('specCtl').hidden = S.mode === 'wave';
-    const vsel = (id, key, apply, num) => { const e = $(id); e.value = String(S[key]); e.onchange = () => { S[key] = num ? +e.value : e.value; apply(S[key]); save(); D.invalidate(); }; };
+    const vsel = (id, key, apply, num) => { const e = $(id); e.value = String(S[key]); e.onchange = () => { S[key] = num ? +e.value : e.value; apply(S[key]); save(); D.invalidate(); updateCursors(); }; };
     vsel('ampScale', 'amp', v => { D.amp = v; D.gain = 1; });
     vsel('specSize', 'specSize', v => D.spec.size = v, true);
     vsel('specWin', 'specWin', v => D.spec.window = v);
@@ -449,15 +545,8 @@
     vsel('specRange', 'specRange', v => D.spec.range = v, true);
     vsel('specMap', 'specMap', v => D.spec.map = v);
 
-    // skin
-    $('skin').value = S.skin;
-    $('skin').onchange = () => { S.skin = $('skin').value; save(); applySkin(); };
-    new MutationObserver(() => { if (S.skin === 'auto') applySkin(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.skin === 'auto') applySkin(); });
-    applySkin();
-
     // tabs
-    document.querySelectorAll('.tab').forEach(t => t.onclick = () => { app.tab = S.tab = t.dataset.t; save(); renderPane(); });
+    document.querySelectorAll('.tab').forEach(t => t.onclick = () => { app.tab = S.tab = t.dataset.tab; save(); renderPane(); });
 
     // file list
     $('flist').onclick = (e) => {
@@ -476,13 +565,14 @@
 
     // drag & drop
     let dragN = 0;
-    addEventListener('dragenter', (e) => { e.preventDefault(); dragN++; document.body.classList.add('dragging'); });
+    addEventListener('dragenter', (e) => { e.preventDefault(); if (!visibleOrHome()) return; dragN++; document.body.classList.add('dragging'); });
     addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('dragging'); } });
     addEventListener('dragover', (e) => e.preventDefault());
-    addEventListener('drop', (e) => { e.preventDefault(); dragN = 0; document.body.classList.remove('dragging'); const fs = [...(e.dataTransfer.files || [])]; if (fs.length) addFiles(fs); });
+    addEventListener('drop', (e) => { e.preventDefault(); dragN = 0; document.body.classList.remove('dragging'); if (!visibleOrHome()) return; const fs = [...(e.dataTransfer.files || [])]; if (fs.length) addFiles(fs); });
 
     // keyboard
     addEventListener('keydown', (e) => {
+      if (!visible()) return;
       if (e.target.closest && e.target.closest('input,select,textarea')) return;
       if (dlg.classList.contains('on')) { if (e.key === 'Escape') dlg.classList.remove('on'); return; }
       const k = e.key;
@@ -497,20 +587,23 @@
       else if (k === 'f' || k === 'F') D.fit();
       else if (k === 'z' || k === 'Z') { if (D.sel) D.zoomTo(D.sel.a, D.sel.b); }
       else if (k === 'l' || k === 'L') $('bLoop').click();
+      else if ((k === 'c' || k === 'C') && !e.ctrlKey && !e.metaKey) toggleCursors();
+      else if ((k === 'a' || k === 'A' || k === 'b' || k === 'B') && !e.ctrlKey && !e.metaKey && D.curs.on) {
+        const s = D.hover && D.hover.x >= AA.Display.GUT ? D.xToSample(D.hover.x) : (D.playhead != null ? D.playhead : D.cursor);
+        D.setTimeCursor(k.toLowerCase(), s);
+      }
       else if (k === 'Escape') { D.sel = null; D.invalidate('ov'); app.onSelection(null); }
       else if (k === 'ArrowRight') D.scrollBy(D.contentW() * (e.shiftKey ? 0.5 : 0.1));
       else if (k === 'ArrowLeft') D.scrollBy(-D.contentW() * (e.shiftKey ? 0.5 : 0.1));
       else if (k === '1' || k === '2' || k === '3') document.querySelectorAll('#segMode button')[+k - 1].click();
     });
 
-    app.addFiles = addFiles;
-    startEngine();
     renderList(); renderPane(); updateLcd();
     window.addEventListener('resize', () => { if (app.tab === 'spec') drawSpecPane(); });
   }
 
   function settingsChanged(key) {
-    updateLcd(); updateStatus(); app.display.invalidate();
+    updateLcd(); updateStatus(); app.display.invalidate(); updateCursors();
     if (['clipDb', 'clipRun', 'silenceDb'].includes(key)) {
       // re-run measurements for ready docs (cheap compared to decoding)
       for (const d of app.docs) if (d.status === 'bereit' && d.channels) reanalyse(d);
@@ -526,5 +619,17 @@
     } finally { d.status = 'bereit'; d.progress = 1; if (app.cur === d) select(d); }
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  const visible = () => !AA.suite || AA.suite.current === 'analyser';
+  const visibleOrHome = () => !AA.suite || AA.suite.current === 'analyser' || AA.suite.current === 'home';
+
+  // usable from outside (tests, later the generators): opens the analyser first
+  app.addFiles = (files) => { AA.suite.go('analyser'); addFiles(files); };
+
+  // ffmpeg (32 MB) is loaded only when the analyser is opened for the first time.
+  AA.suite.register({
+    id: 'analyser', init,
+    show() { if (!app.ff) startEngine(); },
+    hide() { if (app.player) { app.player.stop(); setPlayIcon(false); } },
+    onTheme, onLang,
+  });
 })(globalThis.AA = globalThis.AA || {});

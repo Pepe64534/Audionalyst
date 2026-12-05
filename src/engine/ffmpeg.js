@@ -3,28 +3,40 @@
   'use strict';
 
   class FFmpeg {
-    constructor(base) {
-      this.base = base || new URL('.', location.href).href;
+    constructor() {
       this.worker = null; this.n = 0; this.pending = new Map(); this.loaded = null; this.onProgress = null; this.mountN = 0;
       this.version = '';
     }
-    _start() {
-      this.worker = new Worker(new URL('ffworker.js', this.base));
+    async _start() {
+      this.worker = new Worker(await AA.asset('ffworker.js'));
       this.worker.onmessage = ({ data }) => {
         if (data.type === 'progress') { if (this.onProgress) this.onProgress(data.data); return; }
         const p = this.pending.get(data.id); if (!p) return;
         this.pending.delete(data.id);
         data.type === 'error' ? p.reject(new Error(data.data)) : p.resolve(data.data);
       };
-      this.worker.onerror = (e) => { for (const p of this.pending.values()) p.reject(new Error('ffmpeg-Worker: ' + (e.message || 'Fehler'))); this.pending.clear(); };
+      this.worker.onerror = (e) => { for (const p of this.pending.values()) p.reject(new Error('ffmpeg-Worker: ' + (e.message || AA.t('Fehler')))); this.pending.clear(); };
     }
-    call(type, data) {
-      return new Promise((resolve, reject) => { const id = ++this.n; this.pending.set(id, { resolve, reject }); this.worker.postMessage({ id, type, data }); });
+    call(type, data, transfer) {
+      return new Promise((resolve, reject) => { const id = ++this.n; this.pending.set(id, { resolve, reject }); this.worker.postMessage({ id, type, data }, transfer || []); });
+    }
+    /** Stop the worker and free its memory (pending calls fail). */
+    terminate() {
+      try { this.worker && this.worker.terminate(); } catch (e) { }
+      for (const p of this.pending.values()) p.reject(new Error(AA.t('Encoder neu gestartet')));
+      this.pending.clear(); this.loaded = null;
     }
     load() {
       if (!this.loaded) {
-        this._start();
-        this.loaded = this.call('load', { coreURL: new URL('ffmpeg-core.js', this.base).href, wasmURL: new URL('ffmpeg-core.wasm', this.base).href })
+        this.loaded = (async () => {
+          await this._start();
+          const coreText = await AA.assetData('ffmpeg-core.js');
+          if (coreText != null) { // offline single file: hand the code to the worker directly
+            const bin = await AA.assetData('ffmpeg-core.wasm');
+            return this.call('load', { coreText: typeof coreText === 'string' ? coreText : new TextDecoder().decode(coreText), wasmBinary: bin });
+          }
+          return this.call('load', { coreURL: await AA.asset('ffmpeg-core.js'), wasmURL: await AA.asset('ffmpeg-core.wasm') });
+        })()
           .then(async () => {
             const r = await this.call('exec', { args: ['-hide_banner', '-loglevel', 'info', '-version'] });
             const m = (r.logs || []).join('\n').match(/ffmpeg version (\S+)/); this.version = m ? m[1] : '?';
@@ -39,7 +51,13 @@
     async restart() { try { this.worker.terminate(); } catch (e) { } this.loaded = null; return this.load(); }
     async mount(file) {
       const dir = '/in' + (++this.mountN);
-      await this.call('mount', { dir, files: [file] });
+      try { await this.call('mount', { dir, files: [file] }); }
+      catch (e) {
+        if (!/NOTREADABLE/.test(e.message)) throw e;
+        // the worker may not read the file itself (WebKit/Safari, offline file): copy the bytes into ffmpeg's memory
+        const buf = new Uint8Array(await file.arrayBuffer());
+        await this.call('write', { path: dir + '/' + file.name, data: buf }, [buf.buffer]);
+      }
       return { dir, path: dir + '/' + file.name };
     }
     unmount(dir) { return this.call('unmount', { dir }).catch(() => { }); }

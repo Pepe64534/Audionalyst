@@ -1,0 +1,55 @@
+<section class="view gen" data-view="av-sync" hidden>
+  <div class="gscroll"><div class="gwrap">
+    <div class="gmain"><div class="ggrid">
+      <form class="set" id="fv" autocomplete="off">
+        <div class="grp c1" data-t>Datei und Codecs</div>
+        <div><label for="v_cont">Container</label>
+          <select id="v_cont"><option value="mkv">MKV</option><option value="m2ts">M2TS (Blu-ray)</option><option value="mp4">MP4</option><option value="mov">MOV (QuickTime)</option><option value="avi">AVI</option></select></div>
+        <div><label for="v_vc" data-t>Video-Codec</label><select id="v_vc"></select></div>
+        <div><label for="v_codec" data-t>Audio-Codec</label><select id="v_codec"></select></div>
+        <div><label for="v_sr" data-t>Abtastrate</label><select id="v_sr"></select></div>
+        <div><label for="v_br" data-t>Bitrate / Bittiefe</label><select id="v_br"></select></div>
+        <div><label for="v_lay" data-t>Kanäle</label><select id="v_lay"></select></div>
+        <div class="full"><span class="lbl" data-t>Ton auf Kanal</span><div class="chks" id="v_chs"></div></div>
+        <div class="grp c2" data-t>Bild</div>
+        <div><label for="v_res" data-t>Auflösung</label>
+          <select id="v_res"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="3840x2160" data-t>3840 × 2160 (langsam)</option></select></div>
+        <div><label for="v_fps" data-t>Bildrate</label>
+          <select id="v_fps"><option value="24000/1001" data-t>23,976</option><option value="24/1">24</option><option value="25/1" selected>25</option><option value="30000/1001" data-t>29,97</option><option value="30/1">30</option><option value="50/1">50</option><option value="60000/1001" data-t>59,94</option><option value="60/1">60</option></select></div>
+        <div><label for="v_dur" data-t>Länge (s)</label><input id="v_dur" type="number" min="3" max="1800" step="1" value="60"></div>
+        <div class="grp c3" data-t>Blitz und Ton</div>
+        <div><label for="v_int" data-t>Blitz alle … s</label><input id="v_int" type="number" min="0.5" max="10" step="0.5" value="1"></div>
+        <div><label for="v_flen" data-t>Blitzdauer (Frames)</label><input id="v_flen" type="number" min="1" max="30" step="1" value="1"></div>
+        <div><label for="v_freq" data-t>Tonfrequenz (Hz)</label><input id="v_freq" type="number" min="100" max="10000" step="1" value="1000"></div>
+        <div><label for="v_lvl" data-t>Pegel (dBFS Spitze)</label><input id="v_lvl" type="number" min="-60" max="-1" step="0.5" value="-12"></div>
+        <div><label for="v_off" data-t>Ton-Versatz (ms)</label><input id="v_off" type="number" min="-500" max="500" step="1" value="0">
+          <div class="hint" data-t>0 = exakt synchron. Positiv = Ton später.</div></div>
+        <div class="grp c4" data-t>Extras</div>
+        <div class="full"><div class="chks">
+          <label><input type="checkbox" id="v_slate" checked> <span data-t>Infotafel 2 s am Anfang zeigen</span></label>
+          <label><input type="checkbox" id="v_cnt"> <span data-t>Framezähler einblenden</span></label>
+          <label><input type="checkbox" id="v_fl"> <span data-t>Rauschteppich (Hintergrund)</span></label>
+        </div></div>
+        <div data-fl="v"><label for="v_flt" data-t>Art des Hintergrunds</label><select id="v_flt"><option value="pink" data-t>Rosa Rauschen</option><option value="white" data-t>Weißes Rauschen</option><option value="sine" data-t>Sinuston</option></select></div>
+        <div data-fl="v"><label for="v_fll" data-t>Hintergrund-Pegel (dBFS RMS)</label><input id="v_fll" type="number" min="-90" max="-20" step="0.5" value="-40"></div>
+        <div data-fl="v" data-flsine><label for="v_flf" data-t>Hintergrund-Sinus (Hz)</label><input id="v_flf" type="number" min="20" max="20000" step="1" value="50"></div>
+        <div class="full hint" data-fl="v" data-t>Läuft auf denselben Kanälen wie der Ton, nicht auf dem Subwoofer-Kanal (LFE). Beginnt 0,1 s nach der Infotafel (rund eine Blitz-Periode vor dem ersten Blitz), mit 50 ms Einblendung (kein Knacken, das ein Messgerät als Ton werten könnte).</div>
+        <div class="msgs" id="v_msgs"></div>
+      </form>
+      <div class="pic" id="v_center">
+        <div class="fig"><svg class="tl" id="v_svg" role="img" data-t-aria="Zeitleiste um einen Blitz"></svg></div>
+        <div class="sum" id="v_sum"></div>
+        <div class="prev" id="v_prev"></div>
+      </div>
+    </div></div>
+    <div class="gside">
+    <div class="actions">
+      <button class="b primary" id="v_go" type="button" disabled><svg class="i"><use href="#i-sync"/></svg><span data-t>Video erzeugen und prüfen</span></button>
+      <div class="gbar"><i id="v_prog"></i></div>
+    </div>
+    <div class="gstatus" id="v_status" role="status" aria-live="polite"></div>
+    <div class="grep" id="v_report"></div>
+    <div class="gsys" id="v_sys"></div>
+    </div>
+  </div></div>
+</section>

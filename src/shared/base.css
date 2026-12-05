@@ -1,0 +1,140 @@
+/* Shared look of the whole suite: every tool uses these classes, so new tools match the analyser.
+VOICE: precise, calm lab instrument; numbers first, no decoration that is not data.
+IDEA: a studio measurement rack: file shelf left, signal display centre, readout panel right.
+PICTURE: the waveform and spectrogram lanes themselves, full height, like the reference screenshot.
+COLOUR and TYPE: per theme (src/shared/themes.js); IBM Plex Sans for UI, IBM Plex Mono for numbers.
+LAYOUT: three columns on desktop; below 900px the panels stack under the display.
+*/
+/*@@FONTS@@*/
+:root{color-scheme:light dark;
+  --font:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+/* Theme colours come from src/shared/themes.js (injected at start). */
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--font);overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+.num,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.f{fill:currentColor;stroke:none}
+
+/* ---- buttons ---- */
+.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;min-width:34px;padding:0 9px;border:1px solid transparent;border-radius:7px;background:transparent;cursor:pointer;white-space:nowrap}
+.b:hover{background:var(--btnHover)}
+.b:active,.b.on{background:var(--btnActive)}
+.b:focus-visible,select:focus-visible,input:focus-visible,.tab:focus-visible,.fi:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.b.solid{background:var(--btn);border-color:var(--line)}
+.b.primary{background:var(--wave);color:var(--onWave);border-color:transparent}
+.b.primary:hover{filter:brightness(1.08)}
+.b:disabled{opacity:.45;cursor:default}
+.b.rec{color:var(--accent)}
+.sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+.grow{flex:1}
+select,input[type=number]{height:30px;border:1px solid var(--line);border-radius:6px;background-color:var(--btn);padding:0 6px;font-size:13px}
+/* Own drop-down arrow: browsers draw native selects differently (WebKit on Linux and older Safari ignore the
+   theme colours, which made dark-theme selects unreadable). With appearance:none every browser uses our colours. */
+select{-webkit-appearance:none;appearance:none;padding-right:24px;background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);background-position:calc(100% - 13px) 55%,calc(100% - 8px) 55%;background-size:5px 5px;background-repeat:no-repeat}
+select::-ms-expand{display:none}
+select option{background-color:var(--panel);color:var(--ink)}
+input[type=range]{accent-color:var(--wave)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--btn)}
+.seg button{height:28px;padding:0 10px;border:0;background:transparent;cursor:pointer;font-size:13px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--btnActive);font-weight:600}
+
+/* ---- side panel ---- */
+table.kv{width:100%;border-collapse:collapse;font-size:13px}
+table.kv td{padding:4px 0;border-bottom:1px solid var(--grid);vertical-align:top}
+table.kv td:first-child{color:var(--ink2);width:44%;padding-right:10px}
+table.kv td.num,table.kv td .num{text-align:right}
+table.m{width:100%;border-collapse:collapse;font-size:12.5px}
+table.m th{font-weight:500;color:var(--ink2);text-align:right;padding:3px 0 5px 8px;border-bottom:1px solid var(--line);font-size:12px}
+table.m th:first-child{text-align:left;padding-left:0}
+table.m td{padding:4px 0 4px 8px;border-bottom:1px solid var(--grid);text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+table.m td:first-child{text-align:left;font-family:var(--font);color:var(--ink2);padding-left:0;white-space:normal;min-width:7.5em}
+.mwrap{overflow-x:auto}
+.big3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 6px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel2)}
+.tile .l{font-size:11.5px;color:var(--ink2)}
+.tile .v{font:600 20px/1.2 var(--mono);font-variant-numeric:tabular-nums}
+.tile .u{font-size:11px;color:var(--ink2);font-weight:400;margin-left:3px}
+.ok{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.note{font-size:12px;color:var(--ink2);margin:6px 0}
+.wlist{margin:0;padding-left:18px;color:var(--warn);font-size:13px}
+.link{color:var(--wave);cursor:pointer;text-decoration:underline;text-underline-offset:2px;background:none;border:0;padding:0;font:inherit}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.chart{position:relative;height:230px;border:1px solid var(--line);border-radius:8px;background:var(--lane);margin:6px 0}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.chart.small{height:120px}
+pre.json{font:11.5px/1.5 var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;max-height:420px;white-space:pre}
+details summary{cursor:pointer;color:var(--ink2);margin:10px 0 4px}
+
+
+/* ---- overlay + dialogs ---- */
+.dlg{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.35);z-index:30}
+.dlg.on{display:grid}
+.dlg .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;width:min(520px,92vw);max-height:86vh;overflow:auto}
+.dlg h2{margin:0 0 12px;font-size:18px}
+.dlg .f{display:grid;grid-template-columns:1fr auto;gap:8px 14px;align-items:center;font-size:13.5px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:40;max-width:90vw}
+.toast.on{opacity:1}
+.err{color:var(--bad);white-space:pre-wrap;font-size:13px}
+
+
+/* ---- suite shell ---- */
+.suite{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
+.view{min-height:0}
+.view[hidden]{display:none!important}
+.shead{display:flex;align-items:center;gap:10px;padding:5px 10px;background:var(--panel2);border-bottom:1px solid var(--line)}
+.shead select{height:28px}
+.brand{color:inherit;text-decoration:none;display:flex;align-items:center;gap:8px;font-weight:600;margin-right:6px}
+.brand .logo{width:30px;height:30px;display:block}
+.brand .logo svg{display:block}
+.homeb{height:30px;min-width:30px;padding:0 6px;color:var(--ink2);margin-left:-4px}
+.homeb:hover{color:var(--ink)}
+.crumb{color:var(--ink2);font-weight:500}
+.crumb:not(:empty)::before{content:"/";margin-right:10px;color:var(--line)}
+
+/* ---- start page ---- */
+.home{overflow:auto;background:var(--bg)}
+.homeIn{max-width:980px;margin:0 auto;padding:48px 24px 40px}
+.homeIn h1{font-size:40px;line-height:1.05;margin:0 0 8px;letter-spacing:-.5px}
+.homeIn .lead{color:var(--ink2);font-size:16px;margin:0 0 28px;max-width:60ch}
+.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tools.small{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));margin-top:14px}
+.tool{position:relative;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;padding:0 18px 18px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:inherit;text-decoration:none;min-height:110px}
+a.tool:hover{border-color:var(--wave);background:var(--panel2)}
+a.tool:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.tool .ti{width:48px;height:48px;display:block;flex:none}
+.tool .ti svg{display:block}
+.tool .tt{display:flex;flex-direction:column;gap:4px}
+.tool .tt b{font-size:17px;font-weight:600}
+.tool .tt span{color:var(--ink2);font-size:13.5px}
+.tool .pv{grid-column:1/-1;display:block;height:132px;margin:0 -18px 2px;border-bottom:1px solid var(--line);overflow:hidden}
+.tool .pv svg{display:block;width:100%;height:100%}
+.tool.off{opacity:.72}
+.tool.off .pv{filter:saturate(.75)}
+.tool.off .ti{filter:saturate(.6);opacity:.85}
+.tool .badge{white-space:nowrap;position:absolute;top:142px;right:12px;font-size:11.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--ink2);background:var(--panel2)}
+/* wide screens: the start page fills the window; the big tiles grow and shrink with the height (pictures are redrawn
+   at their real size). Very low windows keep a minimum picture height and scroll. */
+@media (min-width:701px){
+  .home{display:flex}
+  .homeIn{flex:1;display:flex;flex-direction:column;box-sizing:border-box;width:100%;min-height:min-content;max-width:clamp(980px,125vh,1500px);padding:clamp(18px,4vh,48px) 24px clamp(14px,3vh,40px)}
+  .homeIn h1{font-size:clamp(30px,4.4vh,44px)}
+  .homeIn .lead{margin-bottom:clamp(12px,2.6vh,28px)}
+  #homeTools{flex:1;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+  #homeTools .tool{grid-template-rows:minmax(86px,1fr) auto}
+  #homeTools .tool .pv{height:auto;align-self:stretch;position:relative}
+  #homeTools .tool .pv svg{position:absolute;inset:0}
+  #homeTools .tool .badge{top:auto;bottom:16px}
+}
+.tool.small{display:flex;min-height:0;padding:12px 14px;align-items:center}
+.tool.small .ti{width:38px;height:38px}
+
+.tool.small .tt b{font-size:14.5px}
+.tool.small .badge{position:static;margin-left:auto}
+.tool.off:not(.small) .tt{padding-right:92px}
+@media (max-width:700px){.tools{grid-template-columns:1fr}.homeIn{padding-top:28px}.homeIn h1{font-size:32px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}

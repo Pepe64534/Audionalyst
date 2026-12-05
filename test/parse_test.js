@@ -1,6 +1,6 @@
 const fs = require('fs');
 global.AA = {};
-for (const f of ['core/bytes.js','parsers/id3.js','parsers/riff.js','parsers/mpeg.js','parsers/xiph.js','parsers/mp4.js','parsers/index.js']) require('../src/' + f);
+for (const f of ['shared/lang-en.js','shared/i18n.js','core/bytes.js','parsers/id3.js','parsers/riff.js','parsers/mpeg.js','parsers/xiph.js','parsers/mp4.js','parsers/index.js']) require('../src/' + f);
 for (const file of process.argv.slice(2)) {
   const b = fs.readFileSync(file); const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const i = AA.formats.parse(dv, b.length, file);
