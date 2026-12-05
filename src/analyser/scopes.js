@@ -7,13 +7,14 @@
   const BG = [20, 22, 26], GRID = 'rgba(150,158,170,.35)', TXT = 'rgba(170,176,186,.95)';
   const MAT = { '709': [0.2126, 0.0722], '601': [0.299, 0.114], '2020': [0.2627, 0.0593] };
 
-  /** Matrix name from the stream's colour space; untagged: SD 601, else 709 (pass the decoder's choice via fallback). */
-  function matrixOf(vs, fallback) {
+  /** Matrix name from the stream's colour space; untagged: SD (up to 576 lines) 601, else 709, as players do.
+      The decoder (film.js) converts to RGB with the same matrix. */
+  function matrixOf(vs) {
     const cs = String((vs && vs.color_space) || '');
     if (/bt2020/.test(cs)) return '2020';
     if (/709/.test(cs)) return '709';
     if (/170m|470bg|601|fcc/.test(cs)) return '601';
-    return fallback || ((+vs.height || 0) <= 576 ? '601' : '709');
+    return (+(vs && vs.height) || 0) <= 576 ? '601' : '709';
   }
   /** Y (0..1) and Cb, Cr (-0.5..0.5) of every pixel. */
   function ycc(img, mat) {

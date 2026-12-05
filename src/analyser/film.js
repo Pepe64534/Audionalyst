@@ -86,7 +86,7 @@
         const args = ['-hide_banner', '-loglevel', 'info', '-copyts'];
         if (seek > 0) args.push('-ss', seek.toFixed(3), '-noaccurate_seek');
         args.push('-i', this.mount.path, '-map', '0:' + this.vs.index, '-an', '-sn', '-dn', '-vsync', 'passthrough',
-          '-vf', `${trim}scale=${W}:${H}:flags=area,format=rgb24,showinfo`, '-f', 'rawvideo', '-y', out);
+          '-vf', `${trim}scale=${W}:${H}:flags=area+accurate_rnd+full_chroma_int:in_color_matrix=${this.swsMatrix()},format=rgb24,showinfo`, '-f', 'rawvideo', '-y', out);
         const r = await ff.exec(args);
         const ts = [], types = [];
         for (const l of r.logs || []) {
@@ -108,6 +108,10 @@
       }
       return { n: 0, ts: [], types: [], rgba: new Uint8ClampedArray(0), W, H };
     }
+    /** YCbCr matrix for the conversion to RGB, the same one the scopes use to compute back (untagged: SD BT.601,
+        HD BT.709, as players do). Without full_chroma_int swscale converts 4:2:0 to RGB about 1 % too dark
+        (white 253 instead of 255); accurate_rnd avoids further rounding errors. */
+    swsMatrix() { return { '709': 'bt709', '601': 'bt601', '2020': 'bt2020' }[AA.scopes.matrixOf(this.vs)] || 'bt709'; }
     /** AV1 (not in this ffmpeg): ffmpeg only copies the packets into an IVF file, the browser decodes them (WebCodecs). */
     async decodeWC(S, E, W, H, first, last) {
       const ff = eng(), codec = await this.wcCodec(), fpsTol = 1.5 / this.fps;

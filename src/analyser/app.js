@@ -358,7 +358,7 @@
   function drawPic() {
     const d = app.cur, img = pic.img; if (!d || !d.film || app.tab !== 'pic') return;
     const wf = $('cvWfm'), vec = $('cvVec'), hist = $('cvHist'); if (!wf) return;
-    const vs = d.film.vs, mat = AA.scopes.matrixOf(vs, vs.codec_name === 'av1' ? ((+vs.height || 0) <= 576 ? '601' : '709') : '601');
+    const vs = d.film.vs, mat = AA.scopes.matrixOf(vs);
     if (!img) {
       for (const cv of [wf, vec, hist]) { const { ctx, w, h } = U.fitCanvas(cv); ctx.fillStyle = '#14161a'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#9aa'; ctx.font = '12px ' + U.cssVar('--font'); ctx.textAlign = 'center'; ctx.fillText(d.film.failed() ? t('Bild nicht lesbar') : t('Bild wird geladen …'), w / 2, h / 2); }
       $('picSrc').textContent = d.film.failed() ? d.film.errText() : ''; $('picStats').textContent = '';
