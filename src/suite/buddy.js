@@ -54,12 +54,13 @@
         <path class="hl armL" d="" stroke-width="4.5"/><path class="hl armR" d="" stroke-width="4.5"/>
         <path class="hl" d="${PATHS.legL}" stroke-width="4.5"/><path class="hl" d="${PATHS.legR}" stroke-width="4.5"/>
         <text class="ht" x="150" y="44" style="display:none">?</text>
+        <path class="hr" d="M147 40 Q155 47 148 55 M169 40 Q161 47 168 55 M150 37 Q158 44 166 37 M150 58 Q158 51 166 58" stroke-width="4.5" style="display:none"/>
       </g></svg>`;
   }
 
   /* ---------------- state and animation ---------------- */
   const H = { el: null, btn: null, bub: null, spot: null, on: false, x: 0, y: 0, rot: 0, sx: 1, sy: 1, scale: 0, flying: false,
-    expr: 'idle', talk: 0, look: { x: 0, y: 0 }, point: null, raf: 0, t0: 0, stops: [], i: 0, token: 0 };
+    expr: 'idle', talk: 0, madUntil: 0, look: { x: 0, y: 0 }, point: null, raf: 0, t0: 0, stops: [], i: 0, token: 0 };
   const reduce = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const ease = (u) => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
@@ -74,25 +75,30 @@
   function frame(now) {
     if (!H.on && H.scale <= 0) { H.raf = 0; return; }
     const s = (now - H.t0) / 1000, q = (c) => H.el.querySelector(c);
+    // shaken while dragged: angry until he was held still for a moment
+    const ex = H.drag && now < H.madUntil ? 'angry' : H.expr, talk = H.talk, mad = ex === 'angry';
+    H.el.classList.toggle('mad', mad); H.bub.classList.toggle('mad', mad && H.bub.classList.contains('show'));
     // mouth: a sine wave that swings while Harald talks
-    const ex = H.expr, talk = H.talk;
     const amp = ex === 'wow' ? 7 : 1.6 + talk * (2.5 + 3 * Math.abs(Math.sin(s * 9))), ph = s * (talk ? 14 : 2.5);
-    q('.mouth').setAttribute('d', ex === 'wow' ? mouthPath(90, 110, 134, 0, 7, 1, 1.6 + Math.sin(s * 3) * 0.3) : ex === 'happy' ? mouthPath(74, 126, 126, 9, 2 + talk * 2, 1.5, ph) : ex === 'think' ? mouthPath(82, 118, 132, -1, 2, 1, 0) : mouthPath(74, 126, 130, 5, amp, 2, ph));
+    q('.mouth').setAttribute('d', mad ? mouthPath(80, 120, 138, -9, 1.2 + talk * 2, 3, s * 30) : ex === 'wow' ? mouthPath(90, 110, 134, 0, 7, 1, 1.6 + Math.sin(s * 3) * 0.3) : ex === 'happy' ? mouthPath(74, 126, 126, 9, 2 + talk * 2, 1.5, ph) : ex === 'think' ? mouthPath(82, 118, 132, -1, 2, 1, 0) : mouthPath(74, 126, 130, 5, amp, 2, ph));
     // eyes: look towards the target, blink now and then
     const bl = (now - H.t0) % 3900, blink = bl > 3700 ? Math.sin((bl - 3700) / 200 * Math.PI) : 0;
     q('.eyes').style.display = ex === 'happy' ? 'none' : ''; q('.happy').style.display = ex === 'happy' ? '' : 'none';
     [...H.el.querySelectorAll('.hp')].forEach((e, i) => {
       e.setAttribute('cx', ((i ? 120 : 80) + 2 + H.look.x * 5).toFixed(1)); e.setAttribute('cy', (97 + H.look.y * 4).toFixed(1));
-      const big = ex === 'wow' ? 1.35 : 1; e.setAttribute('rx', (5.2 * big).toFixed(2)); e.setAttribute('ry', (5.6 * big * (1 - 0.9 * blink)).toFixed(2));
+      if (mad) e.setAttribute('cy', (100 + H.look.y * 2).toFixed(1));
+      const big = ex === 'wow' ? 1.35 : mad ? 0.8 : 1; e.setAttribute('rx', (5.2 * big).toFixed(2)); e.setAttribute('ry', (5.6 * big * (1 - 0.9 * blink)).toFixed(2));
     });
-    q('.brows').setAttribute('d', ex === 'wow' ? 'M68 72 Q80 64 92 70 M108 70 Q120 64 132 72' : ex === 'think' ? 'M68 80 L90 82 M110 74 Q120 68 132 74' : ex === 'explain' ? 'M68 76 L90 73 M110 73 L132 76' : '');
+    q('.brows').setAttribute('d', mad ? 'M64 70 L93 85 M107 85 L136 70' : ex === 'wow' ? 'M68 72 Q80 64 92 70 M108 70 Q120 64 132 72' : ex === 'think' ? 'M68 80 L90 82 M110 74 Q120 68 132 74' : ex === 'explain' ? 'M68 76 L90 73 M110 73 L132 76' : '');
     q('.ht').style.display = ex === 'think' ? '' : 'none';
+    q('.hr').style.display = mad && (s * 3) % 1 < 0.7 ? '' : 'none';
     // arms: wave, point at the target, or hang loosely
     const wave = Math.sin(s * 10) * 0.35;
     let aL = Math.PI * 0.75, aR = Math.PI * 0.25 + Math.sin(s * 2) * 0.05;
     if (ex === 'wave') aR = -Math.PI * 0.35 + wave;
     if (ex === 'happy' || ex === 'wow') { aL = -Math.PI * 0.72 + wave * 0.3; aR = -Math.PI * 0.28 - wave * 0.3; }
-    if (H.drag) { aL = -Math.PI * 0.8 + Math.sin(s * 7) * 0.12; aR = -Math.PI * 0.2 - Math.sin(s * 7 + 1) * 0.12; }
+    if (mad) { const f = Math.sin(s * 24) * 0.28; aL = -Math.PI * 0.7 + f; aR = -Math.PI * 0.3 - f; } // shakes his fists
+    else if (H.drag) { aL = -Math.PI * 0.8 + Math.sin(s * 7) * 0.12; aR = -Math.PI * 0.2 - Math.sin(s * 7 + 1) * 0.12; }
     else if (H.point != null) { if (Math.cos(H.point) >= 0) aR = H.point; else aL = H.point; }
     q('.armL').setAttribute('d', arm(40, 116, aL)); q('.armR').setAttribute('d', arm(160, 112, aR));
     // while dragged: follow the pointer with a little lag and lean into the movement
@@ -102,7 +108,8 @@
     }
     // position: gentle hovering when not flying
     const bob = H.flying || H.drag || reduce() ? 0 : Math.sin(s * 2.2) * 3;
-    H.el.style.transform = `translate(${(H.x - SIZE / 2).toFixed(1)}px, ${(H.y - SIZE / 2 + bob).toFixed(1)}px) rotate(${H.rot.toFixed(2)}deg) scale(${(H.scale * H.sx).toFixed(3)}, ${(H.scale * H.sy).toFixed(3)})`;
+    const shiver = mad && !reduce() ? Math.sin(s * 70) * 1.6 : 0; // trembling with rage
+    H.el.style.transform = `translate(${(H.x - SIZE / 2 + shiver).toFixed(1)}px, ${(H.y - SIZE / 2 + bob).toFixed(1)}px) rotate(${H.rot.toFixed(2)}deg) scale(${(H.scale * H.sx).toFixed(3)}, ${(H.scale * H.sy).toFixed(3)})`;
     H.el.querySelector('.hs').style.opacity = H.flying ? 0.15 : 0.5;
     H.raf = requestAnimationFrame(frame);
   }
@@ -249,6 +256,8 @@
     el.textContent = txt;
     await sleep(Math.min(1400, txt.length * 6));
     if (tok === H.token) H.talk = 0;
+    // after scolding he calms down again
+    if (stop.expr === 'angry') { await sleep(2600); if (tok === H.token && H.expr === 'angry') H.expr = 'explain'; }
   }
 
   /* ---------------- drag Harald onto something: he explains it ---------------- */
@@ -486,14 +495,17 @@
   // dragging: from the button or Harald himself
   function dragStart(e, from) {
     if (e.button || (from === 'harald' && !H.on)) return;
-    const st = { x0: e.clientX, y0: e.clientY, from, id: e.pointerId, moved: false, hit: null };
+    const st = { x0: e.clientX, y0: e.clientY, from, id: e.pointerId, moved: false, hit: null,
+      sx: { ext: e.clientX, dir: 0 }, sy: { ext: e.clientY, dir: 0 }, rev: [] };
+    H.madUntil = 0;
     const move = (ev) => {
       if (ev.pointerId !== st.id) return;
       if (!st.moved) { if (Math.hypot(ev.clientX - st.x0, ev.clientY - st.y0) < 7) return; st.moved = true; begin(ev); }
       ev.preventDefault();
       H.tx = ev.clientX; H.ty = ev.clientY - 52;
+      shake(st, ev);
       const hit = explainAt(ev.clientX, ev.clientY); st.hit = hit;
-      showSpot(hit ? rectOf(hit) : null); H.expr = hit ? 'wow' : 'idle';
+      showSpot(hit && performance.now() >= H.madUntil ? rectOf(hit) : null); H.expr = hit ? 'wow' : 'idle';
       H.look = { x: 0, y: 1 };
     };
     const up = (ev) => {
@@ -503,11 +515,32 @@
       H.justDragged = true; setTimeout(() => { H.justDragged = false; }, 0); AA.prefs && AA.prefs.set('haraldHint', 99);
       H.drag = false; H.rot = 0; document.body.classList.remove('hdrag');
       const br = H.btn.getBoundingClientRect();
-      if (ev.type === 'pointercancel' || Math.hypot(ev.clientX - (br.left + br.width / 2), ev.clientY - (br.top + br.height / 2)) < 36) return stop();
+      const mad = performance.now() < H.madUntil; H.madUntil = 0;
+      if (ev.type === 'pointercancel' || (!mad && Math.hypot(ev.clientX - (br.left + br.width / 2), ev.clientY - (br.top + br.height / 2)) < 36)) return stop();
+      if (mad) return explain(Object.assign({ expr: 'angry' }, MAD[H.madN++ % MAD.length]));
       explain(st.hit || { title: 'Hm …', text: 'Dazu weiß ich leider nichts. Zieh mich auf einen Knopf, eine Anzeige, eine Spur oder einen Messwert.', expr: 'think' });
     };
     addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
   }
+  // shaking = the pointer turns back and forth quickly: 4 turns of at least 28 px within 1.2 s make him angry
+  function shake(st, ev) {
+    const now = performance.now();
+    for (const [a, v] of [[st.sx, ev.clientX], [st.sy, ev.clientY]]) {
+      if ((v - a.ext) * (a.dir || 1) > 0 && a.dir) a.ext = v;
+      else if (Math.abs(v - a.ext) >= 28) { if (a.dir) st.rev.push(now); a.dir = Math.sign(v - a.ext); a.ext = v; }
+    }
+    st.rev = st.rev.filter(t => now - t < 1200);
+    if (st.rev.length >= 4) {
+      if (now >= H.madUntil && !reduce() && H.el.animate) H.el.animate([{ filter: 'none' }, { filter: 'drop-shadow(0 0 10px rgba(230,50,50,.8))' }, { filter: 'none' }], { duration: 500 });
+      H.madUntil = now + 1400;
+    }
+  }
+  const MAD = [
+    { title: 'He! Nicht schütteln!', text: 'Mir ist ganz schwindelig. Zieh mich lieber in Ruhe auf etwas, dann erkläre ich es dir.' },
+    { title: 'Grrr!', text: 'Ich bin doch kein Cocktail! Zieh mich ruhig und langsam auf etwas, das du nicht kennst.' },
+    { title: 'Jetzt reicht’s aber!', text: 'Wenn du mich so schüttelst, fallen mir noch die Brillengläser raus.' },
+  ];
+  H.madN = 0;
   function begin(ev) {
     ++H.token; H.mode = 'explain'; H.bub.classList.remove('show'); H.talk = 0; H.point = null;
     if (!H.on) {
@@ -613,11 +646,11 @@
       hint.innerHTML = `<b>${AA.ui.esc(t('Hallo, ich bin Harald!'))}</b><span>${AA.ui.esc(t('Klick mich für einen Rundgang oder zieh mich auf etwas, dann erkläre ich es dir.'))}</span>`;
     };
     H.setTip();
-    // the small Harald in the button: calm face, arms down
-    const m = b.querySelector('svg'); m.setAttribute('viewBox', '34 18 132 166');
+    // the small Harald in the button: calm face, arms hanging down beside his body
+    const m = b.querySelector('svg'); m.setAttribute('viewBox', '16 18 168 166');
     m.querySelector('.mouth').setAttribute('d', mouthPath(78, 122, 129, 4, 2, 1.5, 0.6));
-    m.querySelector('.armL').setAttribute('d', ''); m.querySelector('.armR').setAttribute('d', '');
-    m.querySelectorAll('.hs, .ht, .hl[opacity]').forEach(e => e.remove());
+    m.querySelector('.armL').setAttribute('d', arm(38, 118, Math.PI * 0.68, 26)); m.querySelector('.armR').setAttribute('d', arm(162, 118, Math.PI * 0.32, 26));
+    m.querySelectorAll('.hs, .ht, .hr, .hl[opacity]').forEach(e => e.remove());
     m.querySelectorAll('.hp').forEach(e => { e.setAttribute('rx', '6.5'); e.setAttribute('ry', '7'); e.setAttribute('cx', +e.getAttribute('cx') + 2); });
     // the hint: on hover, and by itself for a few seconds on the first visits until he was dragged once
     let hintT = 0;

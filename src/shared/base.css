@@ -164,6 +164,9 @@ body.hdrag .harald{pointer-events:none}
 .harald .hl,.hmini .hl{fill:none;stroke:var(--hc);stroke-linecap:round;stroke-linejoin:round}
 .harald .hg,.hmini .hg{fill:var(--hcard);stroke:var(--hc);stroke-linejoin:round}
 .harald .hp,.hmini .hp{fill:var(--hc)}
+/* shaken: he turns red with rage */
+.harald.mad,.hbub.mad{--hc:color-mix(in srgb,#e0343a 78%,var(--ink));--hfill:color-mix(in srgb,#e0343a 20%,var(--panel))}
+.harald .hr{fill:none;stroke:#e0343a;stroke-linecap:round}
 .harald .ht{fill:var(--hc);font:700 34px/1 "Comic Sans MS","Chalkboard SE","Comic Neue",cursive}
 .hspot{position:fixed;z-index:9997;border-radius:10px;pointer-events:none;opacity:0;
   box-shadow:0 0 0 3px var(--wave),0 0 0 9999px rgba(10,14,20,.28);
