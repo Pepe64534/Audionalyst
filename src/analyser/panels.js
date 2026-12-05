@@ -520,13 +520,17 @@
   const picState = { wf: 'luma', hist: 'rgb' };
   function picHtml(doc) {
     if (!doc || !doc.film) return `<p class="note">${esc(t('Nur bei Videodateien: Messinstrumente für das Bild am Cursor.'))}</p>`;
-    const seg = (id, items, on) => `<div class="seg sm" id="${id}">${items.map(([k, n]) => `<button data-k="${k}" class="${k === on ? 'on' : ''}">${esc(t(n))}</button>`).join('')}</div>`;
+    const seg = (id, items, on) => `<div class="seg sm" id="${id}">${items.map(([k, n, tip]) => `<button data-k="${k}" class="${k === on ? 'on' : ''}" title="${esc(t(tip))}">${esc(t(n))}</button>`).join('')}</div>`;
+    const tipWf = t('Waveform-Monitor: zeigt die Helligkeit jeder Bildspalte. Links im Bild ist links im Monitor, oben ist hell (100 % = Weiß), unten dunkel (0 % = Schwarz).');
+    const tipVec = t('Vektorskop: zeigt die Farben. Die Richtung ist der Farbton, der Abstand zur Mitte die Sättigung. Die Kästchen markieren 75-%-Farbbalken, die schräge Linie den Hautton.');
+    const tipHist = t('Histogramm: wie oft jede Helligkeit vorkommt, links dunkel, rechts hell. Ein hoher Berg ganz am Rand heißt: Schwarz oder Weiß ist abgeschnitten.');
+    const h3 = (txt, tip) => `<h3 class="tip" title="${esc(tip)}">${esc(t(txt))}</h3>`;
     return `<p class="note" style="margin:0 0 4px">${esc(t('Zeigt das Bild am Cursor, beim Abspielen am Abspielkopf.'))}</p>
-      <h3>${esc(t('Frame'))}</h3><div id="picInfo"></div>
-      <h3>${esc(t('Waveform-Monitor'))}</h3>${seg('segWf', [['luma', 'Luma'], ['rgb', 'RGB-Parade'], ['ycc', 'YCbCr']], picState.wf)}
-      <canvas id="cvWfm" class="scope" style="height:190px"></canvas>
-      <div class="scopes2"><div><h3>${esc(t('Vektorskop'))}</h3><canvas id="cvVec" class="scope sq"></canvas></div>
-      <div><h3>${esc(t('Histogramm'))}</h3>${seg('segHist', [['rgb', 'RGB'], ['luma', 'Luma']], picState.hist)}<canvas id="cvHist" class="scope" style="height:120px"></canvas><div class="note" id="picStats"></div></div></div>
+      ${h3('Frame', t('Angaben zum Bild am Cursor: Nummer, Typ (I, P oder B), Zeit, Datenmenge und Abstand zum letzten Keyframe.'))}<div id="picInfo"></div>
+      ${h3('Waveform-Monitor', tipWf)}${seg('segWf', [['luma', 'Luma', 'Nur die Helligkeit'], ['rgb', 'RGB-Parade', 'Rot, Grün und Blau nebeneinander'], ['ycc', 'YCbCr', 'Helligkeit (Y) und die zwei Farbanteile (Cb, Cr) nebeneinander']], picState.wf)}
+      <canvas id="cvWfm" class="scope" style="height:190px" title="${esc(tipWf)}"></canvas>
+      <div class="scopes2"><div>${h3('Vektorskop', tipVec)}<canvas id="cvVec" class="scope sq" title="${esc(tipVec)}"></canvas></div>
+      <div>${h3('Histogramm', tipHist)}${seg('segHist', [['rgb', 'RGB', 'Rot, Grün und Blau übereinander'], ['luma', 'Luma', 'Nur die Helligkeit']], picState.hist)}<canvas id="cvHist" class="scope" style="height:120px" title="${esc(tipHist)}"></canvas><div class="note" id="picStats"></div></div></div>
       <p class="note" id="picSrc"></p>`;
   }
   /** Frame details (number, type, time, size, distance to the last key frame) for the frame at axis time t. */

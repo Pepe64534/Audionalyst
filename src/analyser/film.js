@@ -502,11 +502,16 @@
       ctx.font = '11px ' + U.cssVar('--font'); ctx.textAlign = 'left';
       const items = [['I', 'I'], ['P', 'P'], ['B', 'B']], lab = AA.t('Bitrate (1 s), max. {r}', { r: U.kbps(pk.maxRate) });
       let lx = w - 12 - ctx.measureText(lab).width - 22 - items.length * 30;
-      for (const [k, txt] of items) { ctx.fillStyle = col[k]; ctx.fillRect(lx, ln.y + 6, 9, 9); ctx.fillStyle = css.ink2; ctx.fillText(txt, lx + 12, ln.y + 15); lx += 30; }
+      // hover hints for the legend (see legendTip)
+      const hit = this.legendHits = [{ x0: 0, x1: GUT, y0: ln.y, y1: ln.y + ln.h, tip: TIPS.lane }];
+      for (const [k, txt] of items) { ctx.fillStyle = col[k]; ctx.fillRect(lx, ln.y + 6, 9, 9); ctx.fillStyle = css.ink2; ctx.fillText(txt, lx + 12, ln.y + 15); hit.push({ x0: lx - 3, x1: lx + 26, y0: ln.y, y1: ln.y + 20, tip: TIPS[k] }); lx += 30; }
       ctx.strokeStyle = css.ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(lx, ln.y + 10.5); ctx.lineTo(lx + 16, ln.y + 10.5); ctx.stroke();
       ctx.fillStyle = css.ink2; ctx.fillText(lab, lx + 22, ln.y + 15);
+      hit.push({ x0: lx - 3, x1: w, y0: ln.y, y1: ln.y + 20, tip: TIPS.rate });
       ctx.restore();
     }
+    /** Explanation for the legend item under the mouse (shown as a tooltip), or ''. */
+    legendTip(x, y) { const h = (this.legendHits || []).find(r => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1); return h ? AA.t(h.tip) : ''; }
     /** Status bar text over the frames lane. */
     framesHover(t) {
       const i = this.packetAt(t); if (i < 0) return '';
@@ -546,6 +551,13 @@
     for (const c of all) { if (spriteBytes <= SPRITE_BUDGET * 0.8) break; dropSprite(c); }
   }
 
+  const TIPS = {
+    lane: 'Frames: jeder Balken ist ein Bild des Videos, seine Höhe ist die Datenmenge (kB). Ein Klick setzt den Cursor auf den Anfang des Frames.',
+    I: 'I-Frame (Keyframe): enthält das komplette Bild und ist ein Einsprungpunkt (zum Beispiel beim Spulen). Deshalb ist es am größten.',
+    P: 'P-Frame: speichert nur die Änderungen zum vorherigen Bild.',
+    B: 'B-Frame: nutzt das vorherige und das folgende Bild. Meist am kleinsten.',
+    rate: 'Bitrate: Datenmenge des Videos pro Sekunde, gemittelt über 1 Sekunde. „max.“ ist der höchste Wert in der Datei.',
+  };
   function sizeText(b) { return b < 1000 ? b + ' B' : U.num(b / 1000, b < 1e5 ? 1 : 0) + ' kB'; }
   function niceStep(v) { const e = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1)))), m = v / e; return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * e; }
   function lowerBound(a, v) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; }

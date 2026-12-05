@@ -796,6 +796,8 @@
         }
         if (!drag) { const hc = this.hitDivider(p) ? { k: 'row' } : this.hitCursor(p); ov.style.cursor = !hc ? '' : hc.k === 'row' ? 'row-resize' : (hc.k === 'a' || hc.k === 'b') ? 'ew-resize' : 'ns-resize'; }
         this.hover = { x: p.x, y: p.y, lane: this.laneAt(p.y) };
+        const tip = this.hover.lane && this.hover.lane.type === 'frames' && this.doc.film ? this.doc.film.legendTip(p.x, p.y) : '';
+        if (ov.title !== tip) ov.title = tip;
         this.app.onHover && this.app.onHover(this.hover);
         this.invalidate('ov');
       });
