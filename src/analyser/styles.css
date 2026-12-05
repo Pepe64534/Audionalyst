@@ -89,6 +89,8 @@
 .curvals{font-size:12.5px;color:var(--ink2);padding:3px 2px}
 .curvals:empty{display:none}
 .specCtl[hidden]{display:none}
+/* only picture tracks visible: the audio view settings do nothing, so they are hidden */
+.vbar.noaudio #segMode,.vbar.noaudio .actl,.vbar.noaudio #specCtl{display:none}
 .vbar label{display:inline-flex;align-items:center;gap:5px;color:var(--ink2)}
 .overview{height:46px;position:relative;border-bottom:1px solid var(--line);background:var(--lane2);cursor:pointer}
 .stage{position:relative;min-height:0;overflow:hidden}

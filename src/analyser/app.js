@@ -96,6 +96,9 @@
   }
   function renderChMenu() {
     const d = app.cur, ok = d && d.channels && d.status === 'bereit' && (d.channels.length > 1 || d.film);
+    // a video with only picture tracks switched on: hide the waveform / spectrogram settings until a sound track is back
+    const noAudio = !!(ok && d.film && d.hidden && d.channels.every((_, c) => d.hidden.has(c)) && ['film', 'frames'].some(k => !d.hidden.has(k)));
+    document.querySelector('.view[data-view="analyser"] .vbar').classList.toggle('noaudio', noAudio);
     $('chWrap').hidden = !ok;
     if (!ok) { $('chMenu').hidden = true; return; }
     d.hidden = d.hidden || new Set();
