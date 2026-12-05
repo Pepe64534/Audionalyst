@@ -293,6 +293,8 @@
     "Beim Abspielen: aus dem kleinen Streifenbild ({w}×{h}).": "During playback: from the small strip picture ({w}×{h}).",
     "Messbild {w}×{h} (aus {W}×{H}), Matrix BT.{m}": "Measured picture {w}×{h} (from {W}×{H}), matrix BT.{m}",
     // Harald (guide)
+    "Harald: Klick für einen Rundgang, oder zieh ihn auf etwas, dann erklärt er es.": "Harald: click for a tour, or drag him onto something and he explains it.",
+    "Klick mich für einen Rundgang oder zieh mich auf etwas, dann erkläre ich es dir.": "Click me for a tour or drag me onto something and I'll explain it.",
     "Hallo, ich bin Harald!": "Hello, I'm Harald!",
     "Ich zeige dir kurz, was es hier gibt. Weiter geht es mit „Weiter“ oder der Pfeiltaste, mit Esc hörst du auf.": "I'll quickly show you what's here. Continue with “Next” or the arrow key, stop with Esc.",
     "Die Werkzeuge": "The tools",

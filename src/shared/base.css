@@ -141,8 +141,18 @@ a.tool:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 /* ---- Harald (src/suite/buddy.js): guide figure, spotlight and speech bubble ---- */
 .hbtn,.harald{--hc:color-mix(in srgb,var(--wave) 72%,var(--ink));--hfill:color-mix(in srgb,var(--wave) 7%,var(--panel));--hcard:var(--panel)}
-.hbtn{height:30px;min-width:30px;padding:0 3px;touch-action:none;cursor:grab}
-.hbtn svg.hmini{width:26px;height:28px;overflow:visible}
+.hbtn{height:34px;min-width:36px;padding:0 3px;touch-action:none;cursor:grab}
+.hbtn svg.hmini{width:32px;height:32px;overflow:visible}
+/* the small one in the header: thicker lines and stronger colours, so he stays readable in every theme */
+.hbtn{--hc:color-mix(in srgb,var(--wave) 40%,var(--ink));--hfill:color-mix(in srgb,var(--wave) 22%,var(--panel2));--hcard:var(--panel)}
+.hmini .hl{stroke-width:9px}
+.hmini .hg{stroke-width:8px}
+.hhint{position:fixed;z-index:9996;max-width:250px;padding:8px 11px;border:2px solid var(--hc);border-radius:12px;background:var(--panel);color:var(--ink);
+  font-size:13px;line-height:1.35;box-shadow:0 6px 18px rgba(0,0,0,.2);pointer-events:none;opacity:0;transform:translateY(-4px) scale(.96);transform-origin:var(--tail,30px) 0;
+  transition:opacity .2s,transform .25s cubic-bezier(.3,1.5,.6,1);--hc:color-mix(in srgb,var(--wave) 55%,var(--ink))}
+.hhint.show{opacity:1;transform:none}
+.hhint b{display:block;font-weight:600;margin-bottom:2px}
+.hhint::before{content:"";position:absolute;top:-8px;left:calc(var(--tail,30px) - 7px);width:12px;height:12px;background:var(--panel);border:2px solid var(--hc);border-width:2px 0 0 2px;transform:rotate(45deg)}
 .hbtn.on svg.hmini{opacity:.35}
 .harald{position:fixed;left:0;top:0;width:132px;height:132px;z-index:9999;transform-origin:50% 60%;touch-action:none;cursor:grab;pointer-events:none}
 body.htour .harald{pointer-events:auto}

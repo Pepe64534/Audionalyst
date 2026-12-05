@@ -500,7 +500,7 @@
       if (ev.pointerId !== st.id) return;
       removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
       if (!st.moved) return;
-      H.justDragged = true; setTimeout(() => { H.justDragged = false; }, 0);
+      H.justDragged = true; setTimeout(() => { H.justDragged = false; }, 0); AA.prefs && AA.prefs.set('haraldHint', 99);
       H.drag = false; H.rot = 0; document.body.classList.remove('hdrag');
       const br = H.btn.getBoundingClientRect();
       if (ev.type === 'pointercancel' || Math.hypot(ev.clientX - (br.left + br.width / 2), ev.clientY - (br.top + br.height / 2)) < 36) return stop();
@@ -571,7 +571,7 @@
     if (H.on) return stop();
     const view = AA.suite.current || 'home';
     H.stops = TOURS[view] || TOURS.home;
-    H.on = true; H.mode = 'tour'; H.i = 0; H.btn.classList.add('on'); H.btn.setAttribute('aria-pressed', 'true');
+    H.hideHint && H.hideHint(); H.on = true; H.mode = 'tour'; H.i = 0; H.btn.classList.add('on'); H.btn.setAttribute('aria-pressed', 'true');
     const br = H.btn.getBoundingClientRect();
     H.x = br.left + br.width / 2; H.y = br.top + br.height / 2; H.scale = 0; H.expr = 'wave'; H.point = null;
     H.el.style.opacity = '1'; H.el.hidden = false; startLoop();
@@ -605,13 +605,40 @@
     b.type = 'button'; b.className = 'b hbtn'; b.setAttribute('aria-pressed', 'false');
     b.innerHTML = svg().replace('<svg ', '<svg class="hmini" ');
     lang.before(b);
-    H.setTip = () => { b.title = t('Rundgang mit Harald. Oder zieh Harald auf etwas, dann erklärt er es.'); b.setAttribute('aria-label', t('Rundgang mit Harald')); };
+    // small speech bubble under the button: he says his name and that he can be dragged
+    const hint = H.hint = document.createElement('div'); hint.className = 'hhint'; hint.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(hint);
+    H.setTip = () => {
+      b.removeAttribute('title'); b.setAttribute('aria-label', t('Harald: Klick für einen Rundgang, oder zieh ihn auf etwas, dann erklärt er es.'));
+      hint.innerHTML = `<b>${AA.ui.esc(t('Hallo, ich bin Harald!'))}</b><span>${AA.ui.esc(t('Klick mich für einen Rundgang oder zieh mich auf etwas, dann erkläre ich es dir.'))}</span>`;
+    };
     H.setTip();
     // the small Harald in the button: calm face, arms down
     const m = b.querySelector('svg'); m.setAttribute('viewBox', '34 18 132 166');
     m.querySelector('.mouth').setAttribute('d', mouthPath(78, 122, 129, 4, 2, 1.5, 0.6));
     m.querySelector('.armL').setAttribute('d', ''); m.querySelector('.armR').setAttribute('d', '');
-    m.querySelectorAll('.hs, .ht').forEach(e => e.remove());
+    m.querySelectorAll('.hs, .ht, .hl[opacity]').forEach(e => e.remove());
+    m.querySelectorAll('.hp').forEach(e => { e.setAttribute('rx', '6.5'); e.setAttribute('ry', '7'); e.setAttribute('cx', +e.getAttribute('cx') + 2); });
+    // the hint: on hover, and by itself for a few seconds on the first visits until he was dragged once
+    let hintT = 0;
+    const showHint = (ms) => {
+      if (H.on) return;
+      const r = b.getBoundingClientRect(); if (!r.width) return;
+      hint.style.top = r.bottom + 10 + 'px'; hint.style.left = Math.max(8, Math.min(innerWidth - hint.offsetWidth - 8, r.left + r.width / 2 - 34)) + 'px';
+      hint.style.setProperty('--tail', (r.left + r.width / 2 - parseFloat(hint.style.left)) + 'px');
+      hint.classList.add('show'); clearTimeout(hintT); if (ms) hintT = setTimeout(hideHint, ms);
+    };
+    const hideHint = () => { clearTimeout(hintT); hint.classList.remove('show'); };
+    H.hideHint = hideHint;
+    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { clearTimeout(hintT); hintT = setTimeout(() => showHint(0), 350); } });
+    b.addEventListener('pointerleave', hideHint);
+    b.addEventListener('pointerdown', hideHint, true);
+    const seen = +(AA.prefs && AA.prefs.get('haraldHint')) || 0;
+    if (seen < 3) setTimeout(() => {
+      AA.prefs && AA.prefs.set('haraldHint', seen + 1);
+      showHint(8000);
+      if (!reduce()) b.querySelector('svg').animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-12deg)' }, { transform: 'rotate(10deg)' }, { transform: 'rotate(-6deg)' }, { transform: 'rotate(0)' }], { duration: 900, delay: 200, easing: 'ease-in-out' });
+    }, 1500);
     H.el = document.createElement('div'); H.el.className = 'harald'; H.el.hidden = true; H.el.innerHTML = svg(); document.body.appendChild(H.el);
     H.spot = document.createElement('div'); H.spot.className = 'hspot'; document.body.appendChild(H.spot);
     H.bub = document.createElement('div'); H.bub.className = 'hbub'; H.bub.setAttribute('role', 'dialog'); H.bub.setAttribute('aria-live', 'polite'); document.body.appendChild(H.bub);
