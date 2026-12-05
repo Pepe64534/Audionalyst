@@ -2,7 +2,7 @@
    on the same time axis as the audio (for checking A/V sync by eye: flash frame against beep).
    Frames are decoded with a separate ffmpeg instance (so the analysis of other files is not held up) in chunks of
    CHUNK seconds, as small RGB pictures. The visible part is decoded first, the rest of the file in the background.
-   Per frame we keep: time, brightness, and (for a while) its picture; per chunk a few pictures stay for the zoomed-out view. */
+   Per frame we keep: time, brightness, and (for a while) its picture; and each frame squeezed to one pixel column for the zoomed-out view. */
 (function (AA) {
   'use strict';
   const U = AA.ui;
@@ -29,7 +29,6 @@
       this.TW = Math.max(16, Math.min(192, Math.round(TH * w * sar / h / 2) * 2));
       this.dur = doc.length / doc.sr;
       this.K = Math.max(1, Math.ceil(this.dur / CHUNK));      // chunks 0 .. K-1 on the audio time axis
-      this.keepStep = Math.max(0.5, this.dur / 1500);           // seconds between pictures kept for the overview
       this.chunks = new Map(); this.state = 'new'; this.err = ''; this.a0 = null; this.mount = null; this.done = 0;
       this.onUpdate = null; this.want = null;
     }
@@ -93,19 +92,20 @@
           c.y[i] = sum / (this.TW * TH * 255);
         }
         c.sprite = toCanvas(rgba, n, this.TW); c.used = performance.now(); spriteBytes += n * this.TW * TH * 4; sprites.add(c); c.bytes = n * this.TW * TH * 4;
-        // a few pictures stay for the zoomed-out view (also after the full chunk picture was dropped)
-        const keep = []; let next = -Infinity;
-        for (let i = 0; i < n; i++) if (c.t[i] >= next) { keep.push(i); next = c.t[i] + this.keepStep; }
-        c.keep = keep;
-        const kr = new Uint8ClampedArray(keep.length * this.TW * TH * 4);
-        keep.forEach((i, j) => kr.set(rgba.subarray(i * this.TW * TH * 4, (i + 1) * this.TW * TH * 4), j * this.TW * TH * 4));
-        c.keepSprite = toCanvas(kr, keep.length, this.TW);
+        // for the zoomed-out view: each frame squeezed to one pixel column (average colour of every picture row); small, kept
+        const prof = new Uint8ClampedArray(n * TH * 4);
+        for (let i = 0; i < n; i++) for (let y = 0; y < TH; y++) {
+          let R = 0, G = 0, B = 0;
+          for (let x = 0, o = i * this.TW * TH * 4 + y * this.TW * 4; x < this.TW; x++, o += 4) { R += rgba[o]; G += rgba[o + 1]; B += rgba[o + 2]; }
+          const q = (i * TH + y) * 4; prof[q] = R / this.TW; prof[q + 1] = G / this.TW; prof[q + 2] = B / this.TW; prof[q + 3] = 255;
+        }
+        c.prof = prof;
         if (!c.data) { c.data = true; this.done++; }
         trimSprites();
         return;
       }
     }
-    chunk(k) { let c = this.chunks.get(k); if (!c) { c = { k, data: false, sprite: null, keep: [], keepSprite: null, t: null, y: null }; this.chunks.set(k, c); } return c; }
+    chunk(k) { let c = this.chunks.get(k); if (!c) { c = { k, data: false, sprite: null, prof: null, t: null, y: null }; this.chunks.set(k, c); } return c; }
 
     /** Which chunk to decode next: visible ones first (with pictures when every frame is shown), then the rest in order. */
     pick() {
@@ -192,18 +192,26 @@
           }
         }
       } else {
-        // zoomed out: pictures side by side, each showing the frame at its left edge
-        for (let px = GUT; px < w; px += tw + 2) {
-          const t = (v.start + (px - GUT) * v.spp) / sr, f = this.frameAt(t);
-          if (!f) continue;
-          const c = f.c;
-          if (c.sprite) { c.used = performance.now(); ctx.drawImage(c.sprite, f.i * this.TW, 0, this.TW, TH, px, ty, tw, H); }
-          else if (c.keep.length) {
-            let j = 0; while (j + 1 < c.keep.length && c.t[c.keep[j + 1]] <= t) j++;
-            ctx.drawImage(c.keepSprite, j * this.TW, 0, this.TW, TH, px, ty, tw, H);
+        // zoomed out: picture strip, every pixel column shows the brightest frame of its time span squeezed to one
+        // column, so no frame is skipped (a single flash frame becomes a bright line, a cut a change of colour)
+        const nc = Math.ceil(cw), best = new Float32Array(nc).fill(-1), from = new Array(nc), idx = new Int32Array(nc);
+        for (let k = Math.max(0, Math.floor(t0 / CHUNK) - 1); k <= Math.min(this.K - 1, Math.floor(t1 / CHUNK)); k++) {
+          const c = this.chunks.get(k); if (!c || !c.data) continue;
+          for (let i = 0; i < c.t.length; i++) {
+            const a = c.t[i], b = i + 1 < c.t.length ? c.t[i + 1] : this.nextStart(c);
+            if (b < t0 || a > t1) continue;
+            const p0 = Math.max(0, Math.floor(x(a) - GUT)), p1 = Math.min(cw, Math.max(p0 + 1, Math.ceil(x(b) - GUT)));
+            for (let q = p0; q < p1; q++) if (c.y[i] > best[q]) { best[q] = c.y[i]; from[q] = c.prof; idx[q] = i; }
           }
-          ctx.fillStyle = css.ink2; ctx.fillText(U.num(t, t1 - t0 < 20 ? 2 : 1) + ' s', px + 2, ln.y + ln.h - 4);
         }
+        const W = Math.max(1, Math.ceil(cw)), im = new ImageData(W, TH), dd = im.data;
+        for (let q = 0; q < W; q++) {
+          const pr = from[q]; if (!pr) continue;
+          for (let y = 0, s0 = idx[q] * TH * 4; y < TH; y++) { const sI = s0 + y * 4, dI = (y * W + q) * 4; dd[dI] = pr[sI]; dd[dI + 1] = pr[sI + 1]; dd[dI + 2] = pr[sI + 2]; dd[dI + 3] = 255; }
+        }
+        const tmp = this._strip || (this._strip = document.createElement('canvas'));
+        tmp.width = W; tmp.height = TH; tmp.getContext('2d').putImageData(im, 0, 0);
+        ctx.imageSmoothingEnabled = false; ctx.drawImage(tmp, GUT, ln.y + 1, W, ln.h - 3); ctx.imageSmoothingEnabled = true;
       }
       if (lumaOn && this.state !== 'error') this.drawLuma(ctx, ln, w, v, t0, t1, x);
       ctx.restore();
