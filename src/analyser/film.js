@@ -298,7 +298,9 @@
     frameAt(t) {
       for (const k of [Math.floor(t / CHUNK), Math.floor(t / CHUNK) - 1, Math.floor(t / CHUNK) + 1]) {
         const c = this.chunks.get(k); if (!c || !c.data || !c.t.length) continue;
-        let lo = 0, hi = c.t.length - 1; if (t < c.t[0]) continue;
+        let lo = 0, hi = c.t.length - 1;
+        // before the very first frame (the video starts a little after the audio, e.g. 5 ms): show the first frame
+        if (t < c.t[0]) { if (c.k === 0 && t >= 0 && c.t[0] - t < 1 / this.fps) hi = 0; else continue; }
         while (lo < hi) { const m = (lo + hi + 1) >> 1; if (c.t[m] <= t) lo = m; else hi = m - 1; }
         const end = lo + 1 < c.t.length ? c.t[lo + 1] : this.nextStart(c);
         if (t < end) return { c, i: lo, t0: c.t[lo], t1: end };
