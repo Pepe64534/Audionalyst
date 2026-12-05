@@ -1,0 +1,27 @@
+/* ffmpeg.wasm worker: loads ffmpeg-core (single-thread), runs ffprobe/ffmpeg, mounts Files without copying. */
+let core = null, logs = [];
+self.onmessage = async ({ data: { id, type, data } }) => {
+  try {
+    let res;
+    if (type === 'load') {
+      importScripts(data.coreURL);
+      core = await self.createFFmpegCore({ mainScriptUrlOrBlob: data.coreURL + '#' + btoa(JSON.stringify({ wasmURL: data.wasmURL, workerURL: '' })) });
+      core.setLogger((l) => { logs.push(l.message); });
+      core.setProgress((p) => self.postMessage({ type: 'progress', data: p }));
+      res = true;
+    } else if (type === 'exec' || type === 'ffprobe') {
+      logs = [];
+      core.setTimeout(-1);
+      if (type === 'exec') core.exec(...data.args); else core.ffprobe(...data.args);
+      const ret = core.ret; core.reset();
+      res = { ret, logs };
+    } else if (type === 'mount') {
+      try { core.FS.mkdir(data.dir); } catch (e) {}
+      core.FS.mount(core.FS.filesystems.WORKERFS, { files: data.files }, data.dir); res = true;
+    } else if (type === 'unmount') { core.FS.unmount(data.dir); res = true; }
+    else if (type === 'read') { res = core.FS.readFile(data.path); }
+    else if (type === 'unlink') { core.FS.unlink(data.path); res = true; }
+    else if (type === 'write') { core.FS.writeFile(data.path, data.data); res = true; }
+    self.postMessage({ id, type, data: res }, res instanceof Uint8Array ? [res.buffer] : []);
+  } catch (e) { self.postMessage({ id, type: 'error', data: String(e && e.message || e) }); }
+};
