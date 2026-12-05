@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/harald-hallo-dark.svg">
-    <img src="docs/img/harald-hallo-light.svg" width="760" alt="Harald, der kleine Helfer von Audionalyst, sagt: Hallo, ich bin Harald! Ich wohne oben rechts in Audionalyst. Zieh mich auf irgendwas, dann erkläre ich es dir: Codecs, Bitraten, Messwerte und deine Datei. Nur schütteln solltest du mich nicht zu fest …">
+    <img src="docs/img/harald-hallo-light.svg" width="760" alt="Harald, der kleine Helfer von Audionalyst, sagt: Hallo, ich bin Harald! Ich wohne oben rechts in Audionalyst. Zieh mich auf irgendwas, dann erkläre ich es dir: Codecs, Bitraten, Messwerte und deine Datei.">
   </picture>
 </p>
 
@@ -32,7 +32,7 @@ Fensterhöhe, ihre Bilder werden dabei in der passenden Größe neu gezeichnet.
 
 - **Harald**, ein kleiner Helfer oben rechts: Er führt auf Wunsch durch jedes Werkzeug. Zieht man ihn auf ein Feld,
   einen Messwert oder eine Einstellung, erklärt er sie, mit Vor- und Nachteilen von Codecs, passenden Bitraten,
-  geeigneten Testsignalen und den Werten der gerade geöffneten Datei. Wer ihn kräftig schüttelt, macht ihn böse.
+  geeigneten Testsignalen und den Werten der gerade geöffneten Datei.
 - **Video im Analysator:** Bildleiste und Frames-Spur (Frame-Typen, Größen, Bitrate), Reiter „Bild“ mit
   Waveform-Monitor, Vektorskop und Histogramm, HDR-Angaben, AV1 über WebCodecs. Über „Spuren“ lassen sich Ton- und
   Bildspuren einzeln ein- und ausblenden.
@@ -154,7 +154,6 @@ Ton-zu-Blitz-Abstand. Die Links brauchen Internet, die Prüfung nicht.
 Harald wohnt im Knopf oben rechts. Ein Klick startet einen Rundgang durch das gerade offene Werkzeug.
 Zieht man ihn auf etwas, erklärt er es: Einstellungen, Fachbegriffe, Messwerte und die Werte der geöffneten Datei,
 zum Beispiel ob eine Bitrate für den Codec reicht oder welches Testsignal sich für welchen Test eignet.
-Wird er zu kräftig geschüttelt, wird er böse. Auf etwas gezogen, beruhigt er sich wieder.
 Die Texte stehen in `src/suite/buddy.js` und `src/suite/facts.js`.
 
 ## Selbst bauen
