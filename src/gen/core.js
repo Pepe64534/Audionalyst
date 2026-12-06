@@ -27,6 +27,10 @@ const Engine = (() => {
 })();
 const OK_BROWSERS = () => T('Getestet und funktionsfähig: aktuelles Chrome, Firefox und Safari (WebKit-Engine); Edge nutzt dieselbe Engine wie Chrome.', 'Tested and working: current Chrome, Firefox and Safari (WebKit engine); Edge uses the same engine as Chrome.');
 
+/** Lets the page draw in between long checks: yields to the browser when the current task has run for 30 ms. */
+let breathT = 0;
+const breath = async () => { const t = performance.now(); if (t - breathT < 30) return; await new Promise(r => setTimeout(r, 0)); breathT = performance.now(); };
+const breathStart = () => { breathT = performance.now(); };
 const dBv = x => (x > 0 ? 20 * Math.log10(x) : -Infinity);
 const fdB = x => (Number.isFinite(x) ? nf(x, 2) + ' dB' : '−∞ dB');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -535,8 +539,11 @@ async function verifyVideo(job, rows, prog, say, tolL) {
   const deltas = [], peaks = [], freqs = []; let missing = 0;
   const timingCh = c.act.filter(ch => job.L.ch[ch] !== 'LFE');
   say(() => T('Prüfe: messe Versatz …', 'Checking: measuring offset …'));
-  flashStarts.forEach((fi, k) => {
-    if (k >= job.ev.length) return;
+  breathStart();
+  for (let k = 0; k < flashStarts.length; k++) {
+    const fi = flashStarts[k];
+    if (k >= job.ev.length) break;
+    await breath(); // one flash at a time, so the page keeps drawing
     const tFlash = frames[fi].t;   // absolute Zeit des Blitz-Frames im Container
     const sFlash = Math.round(tFlash * SR) + job.offS;
     for (const ch of timingCh) {
@@ -547,7 +554,7 @@ async function verifyVideo(job, rows, prog, say, tolL) {
       peaks.push(c.fl.on ? toneAmp(get, on, job.bLen, c.freq, SR) : peakIn(get, on, on + job.bLen));
       if (k < 3) freqs.push(estFreq(get, on + Math.round(job.bLen * 0.1), Math.round(job.bLen * 0.8), SR));
     }
-  });
+  }
   if (missing) row(rows, 'bad', () => T('Ton zu jedem Blitz gefunden', 'Tone found for every flash'), () => T(`${missing} fehlen`, `${missing} missing`));
   if (deltas.length) {
     const dmin = Math.min(...deltas), dmax = Math.max(...deltas), nd = deltas.length;
@@ -593,7 +600,7 @@ function silentCheck(rows, x, C, n, L, act, lossless, codec) {
 const verifyAudio = (...a) => AA.gen.verifyAudio(...a);
 const verifyPic = (...a) => AA.gen.verifyPic(...a);
 
-AA.gen = { VCODECS, VC_OFF_HINT, pixFmt, vEncArgs, $, T, nf, st, Engine, OK_BROWSERS, dBv, fdB, esc, MAX_RAW, LAYOUTS, CH_LONG, chName, kb, BITS, CODECS, CONTAINERS, SONY_HINT,
+AA.gen = { breath, breathStart, VCODECS, VC_OFF_HINT, pixFmt, vEncArgs, $, T, nf, st, Engine, OK_BROWSERS, dBv, fdB, esc, MAX_RAW, LAYOUTS, CH_LONG, chName, kb, BITS, CODECS, CONTAINERS, SONY_HINT,
   fillSelect, chkBoxes, activeCh, num, renderMsgs, fft, estFreq, rng, gauss, biquad, runBiquad, BW4, burstSample, addBurst, advance,
   flCfg, flUI, FL_FADE, flChans, flName, flTag, flValidate, flChannel, flAdd, flVerify, parseInfo, M2TS24, PCM_ENC, EXPECT_CODEC,
   lastRep, lastStatus, setStatus, runJob, vv, renderReport, row, SOLL, onsetNear, toneAmp, peakIn, decodeAudio, verify, verifyVideo, silentCheck };

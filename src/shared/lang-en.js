@@ -544,7 +544,7 @@
     "Das ist die Pegel- oder Frequenzskala der Zeile daneben.": "This is the level or frequency scale of the row next to it.",
     "Zieh mich auf etwas anderes": "Drag me onto something else",
     "Danke!": "Thanks!",
-    "Zurück": "Back",
+    "Zurück": "Back", "Weiter": "Next", "Fertig": "Done",
     "Rundgang beenden (Esc)": "End tour (Esc)",
     "Hier stellst du „{n}“ ein.": "Set “{n}” here.",
     "Gerade gewählt ist {v}.": "Currently chosen: {v}.",

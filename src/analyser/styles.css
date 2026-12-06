@@ -124,6 +124,12 @@ body.dragging .drop,body.dragging .stage{outline:3px solid var(--wave);outline-o
 .main.lc.rc{grid-template-columns:68px minmax(0,1fr) 34px}
 @media (max-width:1250px){.main.lc{grid-template-columns:68px minmax(0,1fr) 380px}.main.rc{grid-template-columns:210px minmax(0,1fr) 34px}}
 .lc .files .fh{flex-direction:column;gap:6px;padding:8px 0}
+/* fold button of the file bar sits at the outer (left) screen edge and keeps exactly the same spot open and folded */
+.files .fh{padding-left:20px}
+.files .fh .colb{order:-1;margin:3px 8px 0 0;align-self:flex-start}
+.lc .files .fh{align-items:flex-start;padding:10px 0 8px 20px}
+.lc .files .fh .colb{margin-right:0}
+.lc .files .fh #bAdd{align-self:center;margin-left:-20px}
 .lc .files .fh h2,.lc .fhint{display:none}
 .lc .fi{grid-template-columns:1fr;padding:8px 2px;justify-items:center}
 .lc .fi .nm,.lc .fi .sub,.lc .fi .x{display:none}
@@ -132,6 +138,24 @@ body.dragging .drop,body.dragging .stage{outline:3px solid var(--wave);outline-o
 .fi .short{display:none}
 .lc .fi .short{display:block;font:600 10.5px var(--mono);color:var(--ink2);max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lc .fi.on .short{color:var(--ink)}
+/* folded: every file is the same rounded tile (normal, hover and selected only differ in colour) */
+[data-view=analyser] .main.lc .files .fi{width:56px;margin:3px auto;padding:7px 0 6px;gap:3px;border-left:0;border-radius:8px;box-sizing:border-box;position:relative;transform:none}
+[data-view=analyser] .main.lc .files .fi.on{margin:3px auto;background:var(--btnActive)}
+[data-view=analyser] .main.lc .files .fi.on::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;background:var(--wave)}
+[data-view=analyser] .main.lc .files .fi .ic svg{width:26px;height:26px}
+[data-view=analyser] .main.lc .files .fi .short{max-width:52px;font-size:10px;text-overflow:clip}
+[data-view=analyser] .main.lc .files .fi .bar{width:40px}
+/* hover in the folded bars: nothing moves, the tile lights up (fill + thin ring in the signal colour) */
+:root [data-view=analyser] .main.lc .files .fi:hover{transform:none;background:var(--btnHover);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--wave) 55%,transparent)}
+:root [data-view=analyser] .main.lc .files .fi.on:hover{background:var(--btnActive)}
+/* folded right bar: the vertical tabs are the same rounded tiles as the folded file list */
+[data-view=analyser] .side .handle{gap:6px;padding:8px 0}
+[data-view=analyser] .side .handle #bOpenR{margin-bottom:4px}
+:root [data-view=analyser] .side .handle .vt{position:relative;width:26px;padding:12px 0;border-radius:8px;display:flex;justify-content:center;transform:none;transition:background-color .14s,box-shadow .14s}
+:root [data-view=analyser] .side .handle .vt:hover{transform:none;background:var(--btnHover);color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--wave) 55%,transparent)}
+:root [data-view=analyser] .side .handle .vt.on{background:var(--btnActive);box-shadow:none}
+:root [data-view=analyser] .side .handle .vt.on:hover{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--wave) 55%,transparent)}
+[data-view=analyser] .side .handle .vt.on::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;background:var(--wave)}
 .ftip{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--edge,var(--line));border-radius:8px;padding:7px 10px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px;max-width:380px;pointer-events:none}
 .ftip b{display:block;margin-bottom:2px;word-break:break-all}.ftip span{display:block;color:var(--ink2);font-size:12px}
 .rc .side>*{display:none}

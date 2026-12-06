@@ -9,7 +9,7 @@ const MAIN = [
   'shared/lang-en.js', 'shared/i18n.js', 'shared/themes.js', 'shared/prefs.js', 'shared/assets.js', 'shared/ui.js', 'shared/logo.js',
   'core/bytes.js', 'core/fft.js', 'core/pcm.js', 'analysis/spec.js',
   'parsers/id3.js', 'parsers/riff.js', 'parsers/mpeg.js', 'parsers/xiph.js', 'parsers/mp4.js', 'parsers/index.js',
-  'analysis/measure.js', 'engine/ffmpeg.js',
+  'analysis/measure.js', 'analysis/jobs.js', 'analysis/runner.js', 'engine/ffmpeg.js',
   'suite/previews.js', 'suite/facts.js', 'suite/buddy.js', 'suite/suite.js',
   'analyser/view.js', 'analyser/film.js', 'analyser/scopes.js', 'analyser/player.js', 'analyser/panels.js', 'analyser/app.js',
   'gen/core.js', 'avsync/app.js', 'audiogen/app.js', 'videogen/app.js', 'immersive/app.js',
@@ -18,7 +18,7 @@ const CSS = ['shared/base.css', 'analyser/styles.css', 'avsync/styles.css', 'imm
 const VIEWS = { analyser: 'analyser/view.html', avsync: 'avsync/view.html', audiogen: 'audiogen/view.html', immersive: 'immersive/view.html', videogen: 'videogen/view.html' };
 // small files next to index.html (embedded in the offline file): DejaVu Sans Mono subset for the info card (drawtext)
 const FILES = { 'dejavu-sans-mono.ttf': 'assets/dejavu-sans-mono-subset.ttf' };
-const WORKER = ['core/bytes.js', 'core/fft.js', 'analysis/measure.js', 'workers/analysis.js'];
+const WORKER = ['core/bytes.js', 'core/fft.js', 'analysis/measure.js', 'analysis/jobs.js', 'workers/analysis.js'];
 const SPEC_WORKER = ['core/fft.js', 'analysis/spec.js', 'workers/spec.js'];
 
 const out = process.argv[2] || 'dist';

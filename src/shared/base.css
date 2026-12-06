@@ -44,7 +44,8 @@ input[type=range]{accent-color:var(--wave)}
 .seg button.on{background:var(--btnActive);font-weight:600}
 
 /* ---- side panel ---- */
-table.kv{width:100%;border-collapse:collapse;font-size:13px}
+table.kv{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+table.kv td+td{overflow-wrap:anywhere}
 table.kv td{padding:4px 0;border-bottom:1px solid var(--grid);vertical-align:top}
 table.kv td:first-child{color:var(--ink2);width:44%;padding-right:10px}
 table.kv td.num,table.kv td .num{text-align:right}
@@ -98,12 +99,12 @@ details summary{cursor:pointer;color:var(--ink2);margin:10px 0 4px}
 
 /* ---- start page ---- */
 .home{overflow:auto;background:var(--bg)}
-.homeIn{max-width:980px;margin:0 auto;padding:48px 24px 40px}
+.homeIn{max-width:1240px;margin:0 auto;padding:48px 24px 40px}
 .homeIn h1{font-size:40px;line-height:1.05;margin:0 0 8px;letter-spacing:-.5px}
 .homeIn h1 .ver{font-size:.42em;font-weight:500;color:var(--ink2);letter-spacing:0;vertical-align:.55em;margin-left:4px}
 .homeIn .lead{color:var(--ink2);font-size:16px;margin:0 0 28px;max-width:60ch}
 .tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.tools.small{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));margin-top:14px}
+.tools.small{grid-template-columns:1fr;margin-top:14px}
 .tool{position:relative;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;padding:0 18px 18px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:inherit;text-decoration:none;min-height:110px}
 a.tool:hover{border-color:var(--wave);background:var(--panel2)}
 a.tool:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -122,7 +123,7 @@ a.tool:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
    at their real size). Very low windows keep a minimum picture height and scroll. */
 @media (min-width:701px){
   .home{display:flex}
-  .homeIn{flex:1;display:flex;flex-direction:column;box-sizing:border-box;width:100%;min-height:min-content;max-width:clamp(980px,125vh,1500px);padding:clamp(18px,4vh,48px) 24px clamp(14px,3vh,40px)}
+  .homeIn{flex:1;display:flex;flex-direction:column;box-sizing:border-box;width:100%;min-height:min-content;max-width:clamp(1240px,165vh,1900px);padding:clamp(18px,4vh,48px) 24px clamp(14px,3vh,40px)}
   .homeIn h1{font-size:clamp(30px,4.4vh,44px)}
   .homeIn .lead{margin-bottom:clamp(12px,2.6vh,28px)}
   #homeTools{flex:1;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}

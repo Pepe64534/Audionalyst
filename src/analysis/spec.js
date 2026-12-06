@@ -70,4 +70,51 @@
     }
     return out;
   };
+  /* Whole-file spectrogram at screen size. specReduce: per frame, the maximum over the bins of each pixel row of a
+     lane (rows: bin range per row), plus a pyramid over time (maximum of 4, 16, 64 ... frames). specRender then
+     needs about H values per column instead of all frames x bins; the picture is the same as computing the maximum
+     over all frames and bins of each pixel directly. Run in the spectrogram workers (or on the page). */
+  AA.specReduce = function (data, F, B, rows, H) {
+    const R = new Uint8Array(F * H);
+    for (let f = 0; f < F; f++) {
+      const b = f * B, o = f * H;
+      for (let y = 0; y < H; y++) {
+        const k0 = b + rows[2 * y], k1 = b + rows[2 * y + 1];
+        let m = data[k0]; for (let k = k0 + 1; k <= k1; k++) if (data[k] > m) m = data[k];
+        R[o + y] = m;
+      }
+    }
+    const levels = [R];
+    for (let prev = R, n = F; n > 4;) {
+      const m = Math.ceil(n / 4), L = new Uint8Array(m * H);
+      for (let i = 0; i < m; i++) {
+        const o = i * H;
+        for (let j = 4 * i, je = Math.min(n, 4 * i + 4); j < je; j++) { const p = j * H; for (let y = 0; y < H; y++) if (prev[p + y] > L[o + y]) L[o + y] = prev[p + y]; }
+      }
+      levels.push(L); prev = L; n = m;
+    }
+    return { F, H, levels, bytes: levels.reduce((a, l) => a + l.length, 0) };
+  };
+  /** Picture (iw x H colours) of view start/spp from a reduced spectrogram; qlut: colour per stored level. */
+  AA.specRender = function (red, start, spp, iw, hop, len, qlut) {
+    const { F, H, levels } = red, px = new Uint32Array(iw * H), colMax = new Uint8Array(H);
+    for (let col = 0; col < iw; col++) {
+      const s0 = start + col * spp, s1 = s0 + spp;
+      if (s1 <= 0 || s0 >= len) { for (let y = 0; y < H; y++) px[y * iw + col] = qlut[0]; continue; }
+      let f0 = Math.floor(Math.max(0, s0) / hop), f1 = Math.ceil(Math.min(len, s1) / hop) - 1;
+      if (f1 < f0) f1 = f0;
+      if (f0 > F - 1) f0 = F - 1; if (f1 > F - 1) f1 = F - 1;
+      colMax.fill(0);
+      for (let f = f0, e = f1 + 1; f < e;) {
+        // the coarsest pyramid level whose block starts at f and ends within the column
+        let k = 0, g = 1;
+        while (k + 1 < levels.length && f % (g * 4) === 0 && f + g * 4 <= e) { g *= 4; k++; }
+        const L = levels[k], o = (f / g) * H;
+        for (let y = 0; y < H; y++) if (L[o + y] > colMax[y]) colMax[y] = L[o + y];
+        f += g;
+      }
+      for (let y = 0; y < H; y++) px[y * iw + col] = qlut[colMax[y]];
+    }
+    return px;
+  };
 })(globalThis.AA = globalThis.AA || {});

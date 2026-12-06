@@ -23,16 +23,7 @@
       renderEngineState();
       if (app.tab === 'ff') renderPane();
     });
-    app.wN = 0; app.wPending = new Map();
-    app.workerReady = AA.asset('analysis-worker.js').then((url) => {
-      app.worker = new Worker(url);
-      app.worker.onmessage = ({ data }) => {
-        const p = app.wPending.get(data.id); if (!p) return;
-        if (data.type === 'progress') { p.progress && p.progress(data.p, data.label); return; }
-        app.wPending.delete(data.id);
-        data.type === 'error' ? p.reject(new Error(data.error)) : p.resolve(data);
-      };
-    });
+    AA.analysisPool(); // start the analysis workers early
   }
   function renderEngineState() {
     const st = $('engineState');
@@ -40,9 +31,14 @@
       : app.ffState === 'error' ? '<span class="bad">' + U.esc(t('ffmpeg nicht verfügbar')) + '</span>, ' + U.esc(t('Notlösung aktiv'))
         : U.esc(t('ffmpeg wird geladen …'));
   }
-  async function work(msg, transfer, progress) {
-    await app.workerReady;
-    return new Promise((resolve, reject) => { const id = ++app.wN; app.wPending.set(id, { resolve, reject, progress }); app.worker.postMessage(Object.assign({ id }, msg), transfer || []); });
+  /** Measurements on all spare cores (analysis/runner.js); on the page if the workers fail. */
+  async function work(kind, d, opts, progress) {
+    try { return await AA.analysis.analyse(kind, d.channels, d.sr, opts, progress); }
+    catch (e) {
+      if (!(await AA.analysisPool()).broken) throw e;
+      console.warn('analysis workers failed, measuring on the page', e);
+      return AA.analysis.analyse(kind, d.channels, d.sr, opts, progress, AA.analysis.inline);
+    }
   }
 
   /* ---------------- file list ---------------- */
@@ -61,6 +57,8 @@
 
   function renderList() {
     const el = $('flist');
+    // folded list: at most 7 characters; long names keep start and end ("avs…p25"), so files that only differ at the end stay apart
+    const shortName = (n) => { const b = n.replace(/\.[^.]+$/, ''), c = [...b]; return c.length <= 7 ? b : c.slice(0, 3).join('') + '…' + c.slice(-3).join(''); };
     el.innerHTML = app.docs.map(d => {
       const isVideo = d.probe && d.probe.streams && d.probe.streams.some(s => s.codec_type === 'video' && !(s.disposition && s.disposition.attached_pic));
       const sub1 = d.error ? '<span class="bad">' + U.esc(d.error.split('\n')[0]) + '</span>' : d.summary ? U.esc(d.summary) : U.esc(t(d.status));
@@ -69,7 +67,7 @@
       const busy = d.status !== 'bereit' && !d.error;
       return `<div class="fi ${app.cur === d ? 'on' : ''}" role="option" tabindex="0" aria-selected="${app.cur === d}" data-id="${d.id}">
         <span class="ic"><svg class="i"><use href="#${isVideo ? 'i-film' : 'i-note'}"/></svg></span>
-        <span class="nm" title="${U.esc(d.name)}">${U.esc(d.name)}</span><span class="short">${U.esc(d.name.replace(/\.[^.]+$/, '').slice(0, 8))}</span>
+        <span class="nm" title="${U.esc(d.name)}">${U.esc(d.name)}</span><span class="short">${U.esc(shortName(d.name))}</span>
         <button class="b x" data-close="${d.id}" title="${U.esc(t('Schließen'))}" aria-label="${U.esc(t('Datei schließen'))}"><svg class="i"><use href="#i-x"/></svg></button>
         <span class="sub">${sub1}</span><span class="sub">${sub2}</span>
         ${busy ? `<span class="bar"><i style="width:${Math.round(d.progress * 100)}%"></i></span>` : ''}
@@ -112,10 +110,11 @@
   }
   function chChanged() { const D = app.display; D.specCache.clear(); D.invalidate(); renderChMenu(); }
   function docView(d) {
-    if (!d.hidden) { d.hidden = new Set(['luma', 'frames']); } // brightness line and frames lane start switched off
+    // brightness line and frames lane start switched off; with a sound track the picture lane too ("Spuren" switches it on)
+    if (!d.hidden) { d.hidden = new Set(d.noAudio ? ['luma', 'frames'] : ['film', 'luma', 'frames']); }
     const film = AA.Film.forDoc(d);
     if (film) {
-      film.onUpdate = () => { if (app.cur === d) { app.display.invalidate('main'); if (app.tab === 'pic' && !pic.img) updatePic(); } };
+      film.onUpdate = () => { if (app.cur === d) { app.display.invalidate('main'); if (app.tab === 'pic') { if (!pic.img) updatePic(); else picInfo(); } } };
       film.onInfo = () => { if (app.cur === d && app.tab === 'info') renderPane(); };
     }
     return { channels: d.channels, sr: d.sr, length: d.length, pyramid: d.pyramid, chNames: AA.shortNames(d.chNames, d.channels.length), hidden: d.hidden, store: d.specStore || (d.specStore = new Map()), film };
@@ -225,9 +224,9 @@
       if (own.pcm && own.pcm.format === 'float') bits = 0;
       doc.sourceBits = lossless && bits && bits <= 24 ? bits : 0;
       setProg(doc, 0.68, 'analysiere');
-      const msg = { type: 'full', channels: doc.channels, sr: doc.sr, opts: { clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: doc.sourceBits, layout: doc.chNames, silenceDb: app.settings.silenceDb, md5Bits: own.md5 && own.bitDepth && !doc.truncated ? own.bitDepth : 0 } };
-      const res = await work(msg, doc.channels.map(c => c.buffer), (p, label) => setProg(doc, 0.68 + 0.3 * p, label));
-      doc.channels = res.channels; doc.analysis = res.res; doc.pyramid = res.res.pyramid;
+      const opts = { clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: doc.sourceBits, layout: doc.chNames, silenceDb: app.settings.silenceDb, md5Bits: own.md5 && own.bitDepth && !doc.truncated ? own.bitDepth : 0 };
+      const res = await work('full', doc, opts, (p) => setProg(doc, 0.68 + 0.3 * p));
+      doc.analysis = res; doc.pyramid = res.pyramid;
       doc.status = 'bereit'; doc.progress = 1;
       finish(doc);
     } catch (e) {
@@ -332,12 +331,18 @@
   /* picture tab: the frame at the cursor (or play line) in a larger size, measured with waveform monitor, vectorscope, histogram */
   const pic = { img: null, shown: null, timer: 0, busy: false, lastT: 0 };
   function picTime() { const v = app.display, d = app.cur; return (v.playhead != null ? v.playhead : v.cursor) / d.sr; }
+  function picInfo() {
+    const d = app.cur, info = $('picInfo'); if (!d || !d.film || !info) return;
+    const t0 = picTime(), fr = d.film.frameAt(t0); info.innerHTML = P.picInfoHtml(d, fr ? fr.t0 : t0);
+  }
   function updatePic(now) {
     const d = app.cur; if (!d || !d.film || app.tab !== 'pic') return;
     clearTimeout(pic.timer);
     const run = () => {
       const f = d.film, t0 = picTime(), fr = f.frameAt(t0), key = fr ? d.id + ':' + fr.t0 : null;
-      const info = $('picInfo'); if (info) info.innerHTML = P.picInfoHtml(d, fr ? fr.t0 : t0);
+      picInfo();
+      // frame number, type and size come from the packet list, which is read on demand (also when the frames lane is hidden)
+      if (!f.pk && !f.wantPk) { f.wantPk = true; f.pump(); }
       if (!fr) { pic.img = null; drawPic(); if (f.state !== 'error') { f.want = f.want || { t0: t0, t1: t0 + 1, detail: false }; f.pump(); } return; }
       if (pic.shown === key && pic.img && !pic.img.low) return;
       if (app.player.playing) {
@@ -450,11 +455,14 @@
     const sel = app.display.sel;
     if (!sel || sel.b - sel.a < 2) { d.selRange = null; d.selAnalysis = null; if (app.measScope === 'sel') app.measScope = 'file'; if (app.tab === 'meas') renderPane(); return; }
     selT = setTimeout(async () => {
+      // measured on a copy with 64 samples to spare on each side (as before: the fine true peak positions are then
+      // computed relative to the copy, exactly as in earlier versions)
       const m = 64, a = Math.max(0, sel.a - m), b = Math.min(d.length, sel.b + m);
-      const chans = d.channels.map(c => c.slice(a, b));
+      const part = { channels: d.channels.map(c => c.slice(a, b)), sr: d.sr };
       try {
-        const r = await work({ type: 'range', channels: chans, sr: d.sr, opts: { start: sel.a - a, end: sel.b - a, clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: d.sourceBits, layout: d.chNames } }, chans.map(c => c.buffer));
+        const res = await work('range', part, { start: sel.a - a, end: sel.b - a, clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: d.sourceBits, layout: d.chNames });
         if (app.display.sel !== sel) return;
+        const r = { res };
         // shift positions back to file coordinates
         r.res.levels.forEach(x => { x.peakPos += a; x.clipPos = x.clipPos.map(p => p + a); });
         r.res.truePeak.forEach(x => { x.pos += a; x.finePos += a; });
@@ -638,16 +646,62 @@
     // folding side bars (kept in the settings)
     const mainEl = document.querySelector('[data-view=analyser] .main');
     const renderHandle = app.renderHandle = () => { $('vtList').innerHTML = [...document.querySelectorAll('.side .tab')].filter(t => !t.hidden).map(t => `<button class="vt${t.dataset.tab === app.tab ? ' on' : ''}" data-tab="${t.dataset.tab}"><span>${U.esc(t.textContent)}</span></button>`).join(''); };
-    const applyFold = () => {
+    // Folding animation: the grid jumps to its new columns at once (one layout, one redraw of the display) and only
+    // transforms are animated, which the graphics card does on its own. Animating the column widths instead made the
+    // browser lay out and redraw the whole display for every frame, which stutters on slower computers.
+    let foldEnd = null;
+    const cols = () => getComputedStyle(mainEl).gridTemplateColumns.split(' ').map(parseFloat);
+    const foldAnim = (before, dL, dR) => {
+      const after = cols(); if (before.length !== 3 || after.length !== 3) return;
+      const files = mainEl.querySelector('.files'), side = mainEl.querySelector('.side'), center = mainEl.querySelector('.center');
+      const opt = { duration: 240, easing: 'cubic-bezier(.3,.7,.3,1)' }, anims = [], tmp = [];
+      const slide = (el, from, to) => anims.push(el.animate({ transform: [`translateX(${from}px)`, `translateX(${to}px)`] }, opt));
+      const filler = (src, left, width, edge) => { // strip in the bar's colour that covers the gap while the display slides into place
+        const cs = getComputedStyle(src), f = document.createElement('div'); f.className = 'foldfill';
+        Object.assign(f.style, { left: left + 'px', width: width + 'px', backgroundColor: cs.backgroundColor, backgroundImage: cs.backgroundImage, [edge]: cs[edge] });
+        mainEl.appendChild(f); tmp.push(f); return f;
+      };
+      mainEl.classList.add('folding');
+      if (dL) {
+        const d = before[0] - after[0]; // > 0: folding
+        slide(center, d, 0);
+        if (d < 0) slide(files, d, 0);
+        else slide(filler(files, after[0], d, 'borderRight'), 0, -d);
+      }
+      if (dR) {
+        const d = before[2] - after[2], x = mainEl.clientWidth - after[2];
+        if (d > 0) slide(filler(side, x - d, d, 'borderLeft'), 0, d);
+        else { // opening: the bar slides in over the display, which only gets narrower once the bar covers it
+          mainEl.style.gridTemplateColumns = `${after[0]}px minmax(0,1fr) ${before[2]}px`;
+          Object.assign(side.style, { position: 'absolute', top: 0, bottom: 0, right: 0, width: after[2] + 'px' });
+          slide(side, -d, 0);
+        }
+      }
+      let done = false;
+      const end = foldEnd = () => {
+        if (done) return; done = true; if (foldEnd === end) foldEnd = null;
+        anims.forEach(a => a.cancel()); tmp.forEach(f => f.remove());
+        if (mainEl.style.gridTemplateColumns) app.display.sizeFinal = true;
+        mainEl.classList.remove('folding'); mainEl.style.gridTemplateColumns = '';
+        for (const k of ['position', 'top', 'bottom', 'right', 'width']) side.style[k] = '';
+      };
+      Promise.all(anims.map(a => a.finished)).then(end, end);
+    };
+    const applyFold = (animate) => {
+      if (foldEnd) foldEnd();
+      const dL = !!S.foldL !== mainEl.classList.contains('lc'), dR = !!S.foldR !== mainEl.classList.contains('rc');
+      const anim = animate && (dL || dR) && mainEl.offsetParent && mainEl.animate && getComputedStyle(mainEl).getPropertyValue('--foldAnim').trim() === '1';
+      const before = anim ? cols() : null;
       mainEl.classList.toggle('lc', !!S.foldL); mainEl.classList.toggle('rc', !!S.foldR);
+      if (anim) { app.display.sizeFinal = !(dR && S.foldR === false); foldAnim(before, dL, dR); } // the new size is final: no need to wait for it to settle
       $('bColL').querySelector('.chev').textContent = S.foldL ? '»' : '«';
       $('bColL').title = t(S.foldL ? 'Dateileiste ausklappen' : 'Dateileiste einklappen'); $('bColL').setAttribute('aria-expanded', !S.foldL);
       renderHandle();
       if (!S.foldR && (app.tab === 'meas' || app.tab === 'spec')) requestAnimationFrame(() => renderPane());
     };
-    $('bColL').onclick = () => { S.foldL = !S.foldL; save(); applyFold(); };
-    $('bColR').onclick = () => { S.foldR = true; save(); applyFold(); };
-    $('sideHandle').onclick = (e) => { const v = e.target.closest('.vt'); if (v) { app.tab = S.tab = v.dataset.tab; } S.foldR = false; save(); applyFold(); renderPane(); };
+    $('bColL').onclick = () => { S.foldL = !S.foldL; save(); applyFold(true); };
+    $('bColR').onclick = () => { S.foldR = true; save(); applyFold(true); };
+    $('sideHandle').onclick = (e) => { const v = e.target.closest('.vt'); if (v) { app.tab = S.tab = v.dataset.tab; } S.foldR = false; save(); applyFold(true); renderPane(); };
     app.onLangFold = () => renderHandle();
     D.waveShare = S.rowWave; D.filmH = S.rowFilm;
     app.onRowsChanged = () => { S.rowWave = D.waveShare; S.rowFilm = D.filmH; save(); };
@@ -724,12 +778,12 @@
     } else renderPane();
   }
   async function reanalyse(d) {
-    const msg = { type: 'full', channels: d.channels, sr: d.sr, opts: { clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: d.sourceBits, layout: d.chNames, silenceDb: app.settings.silenceDb } };
+    const opts = { clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: d.sourceBits, layout: d.chNames, silenceDb: app.settings.silenceDb };
     d.status = 'analysiere'; d.progress = 0.5;
     const md5 = d.analysis && d.analysis.md5;
     try {
-      const r = await work(msg, d.channels.map(c => c.buffer));
-      d.channels = r.channels; d.analysis = r.res; d.pyramid = r.res.pyramid; if (md5) d.analysis.md5 = md5;
+      const r = await work('full', d, opts);
+      d.analysis = r; d.pyramid = r.pyramid; if (md5) d.analysis.md5 = md5;
     } finally { d.status = 'bereit'; d.progress = 1; if (app.cur === d) select(d); }
   }
 
