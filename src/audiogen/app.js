@@ -4,7 +4,7 @@
    Every file is decoded again after generating and measured (report on the right). */
 (function (AA) {
 'use strict';
-const GN = AA.gen;
+const GN = AA.gen, { breath, breathStart } = AA.gen;
 const { $, T, nf, st, Engine, OK_BROWSERS, esc, MAX_RAW, LAYOUTS, CODECS, chName, fillSelect, chkBoxes, activeCh, num, renderMsgs,
   rng, gauss, biquad, runBiquad, BW4, addBurst, advance, flCfg, flUI, flChans, flName, flTag, flValidate, flAdd, flVerify, M2TS24,
   lastRep, lastStatus, setStatus, runJob, renderReport, row, SOLL, onsetNear, toneAmp, peakIn, decodeAudio, silentCheck, dBv, fdB, fft, estFreq } = GN;
@@ -484,7 +484,7 @@ async function verifyAudio(job, rows, prog, say, tolL) {
     let m = 0; for (let i = 0; i < x.length; i++) { const v = Math.abs(x[i]); if (v > m) m = v; }
     row(rows, m === 0 ? 'ok' : (dBv(m) < -100 ? 'warn' : 'bad'), () => T('Stille auf allen Kanälen', 'Silence on all channels'), () => (m === 0 ? T('digitale Stille (exakt 0)', 'digital silence (exactly 0)') : `max. ${fdB(dBv(m))}`));
   }
-  verifyRef(job, G, rows, nm);
+  breathStart(); await new Promise(r => setTimeout(r, 0)); await verifyRef(job, G, rows, nm); await breath(); // let the page draw in between
   if (e.sig !== 'silence') silentCheck(rows, x, C, n, job.L, e.act, job.cd.lossless, c.codec);
   prog(1);
 }
@@ -494,13 +494,14 @@ async function verifyAudio(job, rows, prog, say, tolL) {
    a changed level or a swapped channel with a different signal.
    Lossy: the start time is measured: noise by cross-correlation, sine/sweep by the envelope of the 10 ms fade-in
    (a steady sine repeats every period, so its waveform alone cannot tell the offset). */
-function verifyRef(job, G, rows, nm) {
+async function verifyRef(job, G, rows, nm) {
   const e = job.exp, c = job.c, SR = job.SR, C = job.C, lossless = job.cd.lossless;
   if (!['sine', 'sweep', 'noise', 'beeps', 'ident'].includes(e.sig) || !e.act.length) return;
   // the noise floor of beeps was already compared and subtracted from the decoded signal by flVerify: compare the tones alone
   const b = aBuild({ ...c, raw: true, fl: e.sig === 'beeps' && c.fl && c.fl.on ? { ...c.fl, on: false } : c.fl }).buf;
   const bits = ['pcm', 'flac'].includes(c.codec) && String(c.br) === '16' ? 16 : 24, lsb = Math.pow(2, -(bits - 1));
   for (const ch of e.act) {
+    await breath(); // channel by channel, so the page keeps drawing
     const g = G(ch), R = i => (i >= 0 && i < e.N ? b[i * C + ch] : 0);
     if (lossless) {
       let md = 0, at = 0; for (let i = 0; i < e.N; i++) { const d = Math.abs(g(i) - R(i)); if (d > md) { md = d; at = i; } }
