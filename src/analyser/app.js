@@ -57,8 +57,8 @@
 
   function renderList() {
     const el = $('flist');
-    // folded list: at most 8 characters; long names keep start and end ("avsy…p25"), so files that only differ at the end stay apart
-    const shortName = (n) => { const b = n.replace(/\.[^.]+$/, ''), c = [...b]; return c.length <= 8 ? b : c.slice(0, 4).join('') + '…' + c.slice(-3).join(''); };
+    // folded list: at most 7 characters; long names keep start and end ("avs…p25"), so files that only differ at the end stay apart
+    const shortName = (n) => { const b = n.replace(/\.[^.]+$/, ''), c = [...b]; return c.length <= 7 ? b : c.slice(0, 3).join('') + '…' + c.slice(-3).join(''); };
     el.innerHTML = app.docs.map(d => {
       const isVideo = d.probe && d.probe.streams && d.probe.streams.some(s => s.codec_type === 'video' && !(s.disposition && s.disposition.attached_pic));
       const sub1 = d.error ? '<span class="bad">' + U.esc(d.error.split('\n')[0]) + '</span>' : d.summary ? U.esc(d.summary) : U.esc(t(d.status));
