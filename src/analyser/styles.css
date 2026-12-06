@@ -124,6 +124,12 @@ body.dragging .drop,body.dragging .stage{outline:3px solid var(--wave);outline-o
 .main.lc.rc{grid-template-columns:68px minmax(0,1fr) 34px}
 @media (max-width:1250px){.main.lc{grid-template-columns:68px minmax(0,1fr) 380px}.main.rc{grid-template-columns:210px minmax(0,1fr) 34px}}
 .lc .files .fh{flex-direction:column;gap:6px;padding:8px 0}
+/* fold button of the file bar sits at the outer (left) screen edge and keeps exactly the same spot open and folded */
+.files .fh{padding-left:20px}
+.files .fh .colb{order:-1;margin:3px 8px 0 0;align-self:flex-start}
+.lc .files .fh{align-items:flex-start;padding:10px 0 8px 20px}
+.lc .files .fh .colb{margin-right:0}
+.lc .files .fh #bAdd{align-self:center;margin-left:-20px}
 .lc .files .fh h2,.lc .fhint{display:none}
 .lc .fi{grid-template-columns:1fr;padding:8px 2px;justify-items:center}
 .lc .fi .nm,.lc .fi .sub,.lc .fi .x{display:none}

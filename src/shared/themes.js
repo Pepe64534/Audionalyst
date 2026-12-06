@@ -70,12 +70,14 @@
   // edge dark outer border, hi top highlight, sh/shSm shadows, well background of input fields,
   // g1-g4 colours of the group headings, t-* colour of each tool.
   const DEPTH = {
-    dark: { edge: 'color-mix(in srgb,var(--bg) 45%,#000)', hi: 'rgba(255,255,255,.05)', sh: '0 8px 20px rgba(0,0,0,.35)',
-      shSm: '0 3px 10px rgba(0,0,0,.3)', well: 'color-mix(in srgb,var(--bg) 82%,#000)', glow: 'color-mix(in srgb,var(--wave) 12%,var(--bg))',
+    dark: { edge: 'color-mix(in srgb,var(--bg) 38%,#000)', hi: 'rgba(255,255,255,.08)', sh: '0 10px 24px rgba(0,0,0,.42),0 2px 5px rgba(0,0,0,.28)',
+      shSm: '0 4px 11px rgba(0,0,0,.35),0 1px 2px rgba(0,0,0,.25)', lift: 'color-mix(in srgb,var(--panel) 92%,#fff)', sink: 'color-mix(in srgb,var(--panel) 85%,#000)',
+      bev: '0 1px 2px rgba(0,0,0,.35)', press: 'inset 0 1px 3px rgba(0,0,0,.4)', well: 'color-mix(in srgb,var(--bg) 82%,#000)', glow: 'color-mix(in srgb,var(--wave) 12%,var(--bg))',
       g1: '#c08a5a', g2: '#6f8fb8', g3: '#b07f97', g4: '#5f9e96',
       't-analyser': '#6f8fb8', 't-audio-generator': '#8f82b5', 't-video-generator': '#c08a5a', 't-av-sync': '#5f9e96', 't-immersive': '#b07f97' },
-    light: { edge: 'color-mix(in srgb,var(--line) 75%,#4a5868)', hi: 'rgba(255,255,255,.9)', sh: '0 6px 16px rgba(30,45,70,.09),0 1px 2px rgba(30,45,70,.06)',
-      shSm: '0 2px 8px rgba(30,45,70,.08)', well: '#ffffff', glow: 'color-mix(in srgb,var(--wave) 10%,var(--bg))',
+    light: { edge: 'color-mix(in srgb,var(--line) 65%,#4a5868)', hi: 'rgba(255,255,255,.95)', sh: '0 9px 22px rgba(30,45,70,.13),0 2px 4px rgba(30,45,70,.08)',
+      shSm: '0 3px 10px rgba(30,45,70,.11)', lift: '#ffffff', sink: 'color-mix(in srgb,var(--panel2) 94%,#4a5868)',
+      bev: '0 1px 2px rgba(30,45,70,.13)', press: 'inset 0 1px 3px rgba(30,45,70,.2)', well: '#ffffff', glow: 'color-mix(in srgb,var(--wave) 10%,var(--bg))',
       g1: '#a8713f', g2: '#4f72a0', g3: '#94607b', g4: '#3d847b',
       't-analyser': '#4f72a0', 't-audio-generator': '#7465a3', 't-video-generator': '#ad7442', 't-av-sync': '#3d847b', 't-immersive': '#94607b' },
   };
