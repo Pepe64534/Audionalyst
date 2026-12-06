@@ -44,7 +44,8 @@ input[type=range]{accent-color:var(--wave)}
 .seg button.on{background:var(--btnActive);font-weight:600}
 
 /* ---- side panel ---- */
-table.kv{width:100%;border-collapse:collapse;font-size:13px}
+table.kv{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+table.kv td+td{overflow-wrap:anywhere}
 table.kv td{padding:4px 0;border-bottom:1px solid var(--grid);vertical-align:top}
 table.kv td:first-child{color:var(--ink2);width:44%;padding-right:10px}
 table.kv td.num,table.kv td .num{text-align:right}
