@@ -70,7 +70,8 @@
 :root:not([data-skin=kontrast]):not([data-skin^=tfg]) a.tool:hover::before{height:4px}
 :root:not([data-skin=kontrast]):not([data-skin^=tfg]) a.tool:active{transform:translateY(0);box-shadow:inset 0 1px 0 var(--hi),var(--shSm);transition-duration:.06s}
 /* side bars: width slides open/closed, content fades in from the outer edge (two keyframe names so the fade restarts on every switch) */
-:root:not([data-skin=kontrast]):not([data-skin^=tfg]) [data-view=analyser] .main{transition:grid-template-columns .22s cubic-bezier(.3,.7,.3,1)}
+:root:not([data-skin=kontrast]):not([data-skin^=tfg]) [data-view=analyser] .main{--foldAnim:1}
+.main.folding{position:relative;overflow:hidden}.main.folding>.center{position:relative;z-index:1}.main.folding>.files,.main.folding>.side{z-index:3}.main.folding>.foldfill{position:absolute;top:0;bottom:0;z-index:2;box-sizing:border-box;pointer-events:none}
 @keyframes sbInL{from{opacity:0;transform:translateX(-10px)}}@keyframes sbInL2{from{opacity:0;transform:translateX(-10px)}}
 @keyframes sbInR{from{opacity:0;transform:translateX(10px)}}@keyframes sbInR2{from{opacity:0;transform:translateX(10px)}}
 :root:not([data-skin=kontrast]):not([data-skin^=tfg]) .main:not(.lc) .files>*{animation:sbInL .24s ease-out}
@@ -89,4 +90,4 @@
 @media (max-width:1250px){:root:not([data-skin=kontrast]):not([data-skin^=tfg]) [data-view=analyser] .main:not(.lc) .files>*{width:210px;min-width:210px}}
 :root:not([data-skin=kontrast]):not([data-skin^=tfg]) .side .handle .vt{transition:background-color .14s,transform .14s}
 :root:not([data-skin=kontrast]):not([data-skin^=tfg]) .side .handle .vt:hover{transform:translateX(-2px)}
-@media (prefers-reduced-motion:reduce){:root:not([data-skin=kontrast]):not([data-skin^=tfg]) [data-view=analyser] .main{transition:none!important}:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .files>*,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .side>*,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .side .handle>*{animation:none!important}:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .b,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tool,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .fi,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tab,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) select{transition:none!important;transform:none!important}}
+@media (prefers-reduced-motion:reduce){:root:not([data-skin=kontrast]):not([data-skin^=tfg]) [data-view=analyser] .main{--foldAnim:0}:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .files>*,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .side>*,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .side .handle>*{animation:none!important}:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .b,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tool,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .fi,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) .tab,:root:not([data-skin=kontrast]):not([data-skin^=tfg]) select{transition:none!important;transform:none!important}}

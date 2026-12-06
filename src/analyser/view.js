@@ -54,7 +54,7 @@
       this._bind();
       // while the size changes (side bars folding, window dragged) the old spectrogram pictures are drawn stretched;
       // they are computed anew once the size has settled
-      const ro = new ResizeObserver(() => { this.resizedAt = performance.now(); this.overviewCache = null; this.specStale(); this.invalidate(); });
+      const ro = new ResizeObserver(() => { this.resizedAt = this.sizeFinal ? 0 : performance.now(); this.sizeFinal = false; this.overviewCache = null; this.specStale(); this.invalidate(); });
       ro.observe(U.$('stage')); this.ro = ro;
     }
 

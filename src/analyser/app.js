@@ -644,16 +644,62 @@
     // folding side bars (kept in the settings)
     const mainEl = document.querySelector('[data-view=analyser] .main');
     const renderHandle = app.renderHandle = () => { $('vtList').innerHTML = [...document.querySelectorAll('.side .tab')].filter(t => !t.hidden).map(t => `<button class="vt${t.dataset.tab === app.tab ? ' on' : ''}" data-tab="${t.dataset.tab}"><span>${U.esc(t.textContent)}</span></button>`).join(''); };
-    const applyFold = () => {
+    // Folding animation: the grid jumps to its new columns at once (one layout, one redraw of the display) and only
+    // transforms are animated, which the graphics card does on its own. Animating the column widths instead made the
+    // browser lay out and redraw the whole display for every frame, which stutters on slower computers.
+    let foldEnd = null;
+    const cols = () => getComputedStyle(mainEl).gridTemplateColumns.split(' ').map(parseFloat);
+    const foldAnim = (before, dL, dR) => {
+      const after = cols(); if (before.length !== 3 || after.length !== 3) return;
+      const files = mainEl.querySelector('.files'), side = mainEl.querySelector('.side'), center = mainEl.querySelector('.center');
+      const opt = { duration: 240, easing: 'cubic-bezier(.3,.7,.3,1)' }, anims = [], tmp = [];
+      const slide = (el, from, to) => anims.push(el.animate({ transform: [`translateX(${from}px)`, `translateX(${to}px)`] }, opt));
+      const filler = (src, left, width, edge) => { // strip in the bar's colour that covers the gap while the display slides into place
+        const cs = getComputedStyle(src), f = document.createElement('div'); f.className = 'foldfill';
+        Object.assign(f.style, { left: left + 'px', width: width + 'px', backgroundColor: cs.backgroundColor, backgroundImage: cs.backgroundImage, [edge]: cs[edge] });
+        mainEl.appendChild(f); tmp.push(f); return f;
+      };
+      mainEl.classList.add('folding');
+      if (dL) {
+        const d = before[0] - after[0]; // > 0: folding
+        slide(center, d, 0);
+        if (d < 0) slide(files, d, 0);
+        else slide(filler(files, after[0], d, 'borderRight'), 0, -d);
+      }
+      if (dR) {
+        const d = before[2] - after[2], x = mainEl.clientWidth - after[2];
+        if (d > 0) slide(filler(side, x - d, d, 'borderLeft'), 0, d);
+        else { // opening: the bar slides in over the display, which only gets narrower once the bar covers it
+          mainEl.style.gridTemplateColumns = `${after[0]}px minmax(0,1fr) ${before[2]}px`;
+          Object.assign(side.style, { position: 'absolute', top: 0, bottom: 0, right: 0, width: after[2] + 'px' });
+          slide(side, -d, 0);
+        }
+      }
+      let done = false;
+      const end = foldEnd = () => {
+        if (done) return; done = true; if (foldEnd === end) foldEnd = null;
+        anims.forEach(a => a.cancel()); tmp.forEach(f => f.remove());
+        if (mainEl.style.gridTemplateColumns) app.display.sizeFinal = true;
+        mainEl.classList.remove('folding'); mainEl.style.gridTemplateColumns = '';
+        for (const k of ['position', 'top', 'bottom', 'right', 'width']) side.style[k] = '';
+      };
+      Promise.all(anims.map(a => a.finished)).then(end, end);
+    };
+    const applyFold = (animate) => {
+      if (foldEnd) foldEnd();
+      const dL = !!S.foldL !== mainEl.classList.contains('lc'), dR = !!S.foldR !== mainEl.classList.contains('rc');
+      const anim = animate && (dL || dR) && mainEl.offsetParent && mainEl.animate && getComputedStyle(mainEl).getPropertyValue('--foldAnim').trim() === '1';
+      const before = anim ? cols() : null;
       mainEl.classList.toggle('lc', !!S.foldL); mainEl.classList.toggle('rc', !!S.foldR);
+      if (anim) { app.display.sizeFinal = !(dR && S.foldR === false); foldAnim(before, dL, dR); } // the new size is final: no need to wait for it to settle
       $('bColL').querySelector('.chev').textContent = S.foldL ? '»' : '«';
       $('bColL').title = t(S.foldL ? 'Dateileiste ausklappen' : 'Dateileiste einklappen'); $('bColL').setAttribute('aria-expanded', !S.foldL);
       renderHandle();
       if (!S.foldR && (app.tab === 'meas' || app.tab === 'spec')) requestAnimationFrame(() => renderPane());
     };
-    $('bColL').onclick = () => { S.foldL = !S.foldL; save(); applyFold(); };
-    $('bColR').onclick = () => { S.foldR = true; save(); applyFold(); };
-    $('sideHandle').onclick = (e) => { const v = e.target.closest('.vt'); if (v) { app.tab = S.tab = v.dataset.tab; } S.foldR = false; save(); applyFold(); renderPane(); };
+    $('bColL').onclick = () => { S.foldL = !S.foldL; save(); applyFold(true); };
+    $('bColR').onclick = () => { S.foldR = true; save(); applyFold(true); };
+    $('sideHandle').onclick = (e) => { const v = e.target.closest('.vt'); if (v) { app.tab = S.tab = v.dataset.tab; } S.foldR = false; save(); applyFold(true); renderPane(); };
     app.onLangFold = () => renderHandle();
     D.waveShare = S.rowWave; D.filmH = S.rowFilm;
     app.onRowsChanged = () => { S.rowWave = D.waveShare; S.rowFilm = D.filmH; save(); };
