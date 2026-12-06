@@ -145,6 +145,17 @@ body.dragging .drop,body.dragging .stage{outline:3px solid var(--wave);outline-o
 [data-view=analyser] .main.lc .files .fi .ic svg{width:26px;height:26px}
 [data-view=analyser] .main.lc .files .fi .short{max-width:52px;font-size:10px;text-overflow:clip}
 [data-view=analyser] .main.lc .files .fi .bar{width:40px}
+/* hover in the folded bars: nothing moves, the tile lights up (fill + thin ring in the signal colour) */
+:root [data-view=analyser] .main.lc .files .fi:hover{transform:none;background:var(--btnHover);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--wave) 55%,transparent)}
+:root [data-view=analyser] .main.lc .files .fi.on:hover{background:var(--btnActive)}
+/* folded right bar: the vertical tabs are the same rounded tiles as the folded file list */
+[data-view=analyser] .side .handle{gap:6px;padding:8px 0}
+[data-view=analyser] .side .handle #bOpenR{margin-bottom:4px}
+:root [data-view=analyser] .side .handle .vt{position:relative;width:26px;padding:12px 0;border-radius:8px;display:flex;justify-content:center;transform:none;transition:background-color .14s,box-shadow .14s}
+:root [data-view=analyser] .side .handle .vt:hover{transform:none;background:var(--btnHover);color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--wave) 55%,transparent)}
+:root [data-view=analyser] .side .handle .vt.on{background:var(--btnActive);box-shadow:none}
+:root [data-view=analyser] .side .handle .vt.on:hover{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--wave) 55%,transparent)}
+[data-view=analyser] .side .handle .vt.on::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;background:var(--wave)}
 .ftip{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--edge,var(--line));border-radius:8px;padding:7px 10px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px;max-width:380px;pointer-events:none}
 .ftip b{display:block;margin-bottom:2px;word-break:break-all}.ftip span{display:block;color:var(--ink2);font-size:12px}
 .rc .side>*{display:none}
