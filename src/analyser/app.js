@@ -23,16 +23,7 @@
       renderEngineState();
       if (app.tab === 'ff') renderPane();
     });
-    app.wN = 0; app.wPending = new Map();
-    app.workerReady = AA.asset('analysis-worker.js').then((url) => {
-      app.worker = new Worker(url);
-      app.worker.onmessage = ({ data }) => {
-        const p = app.wPending.get(data.id); if (!p) return;
-        if (data.type === 'progress') { p.progress && p.progress(data.p, data.label); return; }
-        app.wPending.delete(data.id);
-        data.type === 'error' ? p.reject(new Error(data.error)) : p.resolve(data);
-      };
-    });
+    AA.analysisPool(); // start the analysis workers early
   }
   function renderEngineState() {
     const st = $('engineState');
@@ -40,9 +31,14 @@
       : app.ffState === 'error' ? '<span class="bad">' + U.esc(t('ffmpeg nicht verfügbar')) + '</span>, ' + U.esc(t('Notlösung aktiv'))
         : U.esc(t('ffmpeg wird geladen …'));
   }
-  async function work(msg, transfer, progress) {
-    await app.workerReady;
-    return new Promise((resolve, reject) => { const id = ++app.wN; app.wPending.set(id, { resolve, reject, progress }); app.worker.postMessage(Object.assign({ id }, msg), transfer || []); });
+  /** Measurements on all spare cores (analysis/runner.js); on the page if the workers fail. */
+  async function work(kind, d, opts, progress) {
+    try { return await AA.analysis.analyse(kind, d.channels, d.sr, opts, progress); }
+    catch (e) {
+      if (!(await AA.analysisPool()).broken) throw e;
+      console.warn('analysis workers failed, measuring on the page', e);
+      return AA.analysis.analyse(kind, d.channels, d.sr, opts, progress, AA.analysis.inline);
+    }
   }
 
   /* ---------------- file list ---------------- */
@@ -226,9 +222,9 @@
       if (own.pcm && own.pcm.format === 'float') bits = 0;
       doc.sourceBits = lossless && bits && bits <= 24 ? bits : 0;
       setProg(doc, 0.68, 'analysiere');
-      const msg = { type: 'full', channels: doc.channels, sr: doc.sr, opts: { clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: doc.sourceBits, layout: doc.chNames, silenceDb: app.settings.silenceDb, md5Bits: own.md5 && own.bitDepth && !doc.truncated ? own.bitDepth : 0 } };
-      const res = await work(msg, doc.channels.map(c => c.buffer), (p, label) => setProg(doc, 0.68 + 0.3 * p, label));
-      doc.channels = res.channels; doc.analysis = res.res; doc.pyramid = res.res.pyramid;
+      const opts = { clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: doc.sourceBits, layout: doc.chNames, silenceDb: app.settings.silenceDb, md5Bits: own.md5 && own.bitDepth && !doc.truncated ? own.bitDepth : 0 };
+      const res = await work('full', doc, opts, (p) => setProg(doc, 0.68 + 0.3 * p));
+      doc.analysis = res; doc.pyramid = res.pyramid;
       doc.status = 'bereit'; doc.progress = 1;
       finish(doc);
     } catch (e) {
@@ -457,11 +453,14 @@
     const sel = app.display.sel;
     if (!sel || sel.b - sel.a < 2) { d.selRange = null; d.selAnalysis = null; if (app.measScope === 'sel') app.measScope = 'file'; if (app.tab === 'meas') renderPane(); return; }
     selT = setTimeout(async () => {
+      // measured on a copy with 64 samples to spare on each side (as before: the fine true peak positions are then
+      // computed relative to the copy, exactly as in earlier versions)
       const m = 64, a = Math.max(0, sel.a - m), b = Math.min(d.length, sel.b + m);
-      const chans = d.channels.map(c => c.slice(a, b));
+      const part = { channels: d.channels.map(c => c.slice(a, b)), sr: d.sr };
       try {
-        const r = await work({ type: 'range', channels: chans, sr: d.sr, opts: { start: sel.a - a, end: sel.b - a, clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: d.sourceBits, layout: d.chNames } }, chans.map(c => c.buffer));
+        const res = await work('range', part, { start: sel.a - a, end: sel.b - a, clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: d.sourceBits, layout: d.chNames });
         if (app.display.sel !== sel) return;
+        const r = { res };
         // shift positions back to file coordinates
         r.res.levels.forEach(x => { x.peakPos += a; x.clipPos = x.clipPos.map(p => p + a); });
         r.res.truePeak.forEach(x => { x.pos += a; x.finePos += a; });
@@ -731,12 +730,12 @@
     } else renderPane();
   }
   async function reanalyse(d) {
-    const msg = { type: 'full', channels: d.channels, sr: d.sr, opts: { clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: d.sourceBits, layout: d.chNames, silenceDb: app.settings.silenceDb } };
+    const opts = { clipDb: app.settings.clipDb, clipRun: app.settings.clipRun, sourceBits: d.sourceBits, layout: d.chNames, silenceDb: app.settings.silenceDb };
     d.status = 'analysiere'; d.progress = 0.5;
     const md5 = d.analysis && d.analysis.md5;
     try {
-      const r = await work(msg, d.channels.map(c => c.buffer));
-      d.channels = r.channels; d.analysis = r.res; d.pyramid = r.res.pyramid; if (md5) d.analysis.md5 = md5;
+      const r = await work('full', d, opts);
+      d.analysis = r; d.pyramid = r.pyramid; if (md5) d.analysis.md5 = md5;
     } finally { d.status = 'bereit'; d.progress = 1; if (app.cur === d) select(d); }
   }
 

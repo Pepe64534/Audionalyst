@@ -132,6 +132,9 @@
       for (; i + 64 <= u8.length; i += 64) this.block(u8, i);
       while (i < u8.length) this.buf[this.bufLen++] = u8[i++];
     }
+    /** State as plain data (to continue the hash in another worker) and back. */
+    save() { return { h: this.h.slice(), buf: this.buf.slice(), bufLen: this.bufLen, len: this.len }; }
+    static from(st) { const m = new MD5(); if (st) { m.h.set(st.h); m.buf.set(st.buf); m.bufLen = st.bufLen; m.len = st.len; } return m; }
     hex() {
       const bits = this.len * 8, pad = new Uint8Array(((this.bufLen < 56) ? 56 : 120) - this.bufLen + 8);
       pad[0] = 0x80;

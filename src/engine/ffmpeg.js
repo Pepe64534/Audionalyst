@@ -79,16 +79,11 @@
       if (opts.maxSeconds) args.push('-t', String(opts.maxSeconds));
       args.push('-c:a', 'pcm_f32le', '-f', 'f32le', out);
       const r = await this.exec(args);
-      let raw;
-      try { raw = await this.call('read', { path: out }); }
+      let ch;
+      try { ch = await this.call('readPlanar', { path: out, channels: opts.channels }); }
       catch (e) { throw new Error('ffmpeg konnte nicht dekodieren:\n' + (r.logs || []).slice(-12).join('\n')); }
       this.call('unlink', { path: out }).catch(() => { });
-      const nch = opts.channels, n = Math.floor(raw.byteLength / 4 / nch);
-      const f = new Float32Array(raw.buffer, raw.byteOffset, n * nch);
-      const ch = []; for (let c = 0; c < nch; c++) ch.push(new Float32Array(n));
-      if (nch === 1) ch[0].set(f);
-      else if (nch === 2) { const a = ch[0], b = ch[1]; for (let i = 0, j = 0; i < n; i++, j += 2) { a[i] = f[j]; b[i] = f[j + 1]; } }
-      else for (let i = 0, j = 0; i < n; i++) for (let c = 0; c < nch; c++) ch[c][i] = f[j++];
+      const n = ch[0].length;
       return { channels: ch, length: n, logs: r.logs, ret: r.ret };
     }
   }

@@ -7,7 +7,7 @@
   const TILE_W = 256, TILE_BUDGET = 96 * 1048576; // spectrogram tiles: columns per tile, memory for kept tiles (bytes)
 
   /* Workers for the spectrogram (one per spare CPU core, at most 4). null if workers cannot be started. */
-  let specPoolObj;
+  let specPoolObj, storeUid = 0;
   function specPool() {
     if (specPoolObj !== undefined) return specPoolObj;
     try {
@@ -23,9 +23,9 @@
       }));
       specPoolObj = {
         size: n,
-        async run(job, transfer) {
+        async run(job, transfer, k) {
           await start();
-          const s = ws.reduce((a, b) => (b.busy < a.busy ? b : a));
+          const s = k != null ? ws[k % ws.length] : ws.reduce((a, b) => (b.busy < a.busy ? b : a));
           s.busy++;
           try { return await new Promise((resolve, reject) => { const k = ++id; job.id = k; pend.set(k, { resolve, reject }); s.w.postMessage(job, transfer); }); }
           finally { s.busy--; }
@@ -52,7 +52,9 @@
       this.overviewCache = null;
       this.raf = 0; this.dirty = { main: true, ov: true };
       this._bind();
-      const ro = new ResizeObserver(() => { this.overviewCache = null; this.specCache.clear(); this.invalidate(); });
+      // while the size changes (side bars folding, window dragged) the old spectrogram pictures are drawn stretched;
+      // they are computed anew once the size has settled
+      const ro = new ResizeObserver(() => { this.resizedAt = performance.now(); this.overviewCache = null; this.specStale(); this.invalidate(); });
       ro.observe(U.$('stage')); this.ro = ro;
     }
 
@@ -268,6 +270,9 @@
 
     /* ---------- spectrogram ---------- */
     specKey(ln, cw) { const s = this.spec; return [ln.ch, ln.h, cw, s.size, s.window, s.scale, s.range, s.map].join('|'); }
+    /** Same picture content, possibly at another size (drawn stretched until the new one is there). */
+    specBase(ln) { const s = this.spec; return [ln.ch, s.size, s.window, s.scale, s.range, s.map].join('|'); }
+    specStale() { for (const c of this.specCache.values()) c.stale = true; }
 
     freqToY(f, ln) {
       const nyq = this.doc.sr / 2, h = ln.h;
@@ -285,7 +290,7 @@
       ctx.fillStyle = '#000'; ctx.fillRect(GUT, ln.y, cw, ln.h);
       const c = this.specCache.get(ln.ch);
       if (!this.storeFor(ln)) { ctx.save(); ctx.beginPath(); ctx.rect(GUT, ln.y, cw, ln.h); ctx.clip(); this.drawTiles(ctx, ln, cw); ctx.restore(); }
-      else if (c && c.key === this.specKey(ln, cw)) {
+      else if (c && c.base === this.specBase(ln)) {
         // draw cached image transformed to the current view
         const sx = c.spp / this.spp, dx = GUT + (c.start - this.start) / this.spp;
         ctx.save(); ctx.beginPath(); ctx.rect(GUT, ln.y, cw, ln.h); ctx.clip();
@@ -350,7 +355,8 @@
       // drawing from the whole-file spectrogram takes a few milliseconds: redo it on the next tick when the picture
       // no longer covers the view (the old picture stays on screen until then, so nothing flickers)
       if (this.specTimer || this.specCovered(fromStore)) return;
-      this.specTimer = setTimeout(() => { this.specTimer = 0; this.computeSpec(); }, 0);
+      const wait = Math.max(0, (this.resizedAt || 0) + 150 - performance.now()); // size still changing: wait for it to settle
+      this.specTimer = setTimeout(() => { this.specTimer = 0; if ((this.resizedAt || 0) + 150 > performance.now()) this.scheduleSpec(); else this.computeSpec(); }, wait);
     }
 
     /* ---------- spectrogram tiles ----------
@@ -386,11 +392,15 @@
       this.pumpTiles();
     }
     pumpTiles() {
+      // one new tile per task: each copies up to a few MB of samples for its worker, several at once would hold up
+      // the page for a frame or more
       const pool = specPool(), max = pool ? pool.size * 2 : 1;
       while (this.tileBusy.size < max && this.tileQ.length) {
         const t = this.tileQ.shift();
         if (this.tileBusy.has(t.key)) continue;
         this.computeTile(t, pool);
+        if (this.tileBusy.size < max && this.tileQ.length && !this.tilePumpT) this.tilePumpT = setTimeout(() => { this.tilePumpT = 0; this.pumpTiles(); }, 0);
+        break;
       }
     }
     async computeTile(t, pool) {
@@ -506,15 +516,13 @@
           }
         }
       };
-      for (let k = 0; k < pool.size; k++) next();
+      for (let k = 0; k < pool.size; k++) setTimeout(next, 0); // separate tasks: each copies a part of the channel
       return st;
     }
 
     /** Lane picture from the whole-file spectrogram: per pixel the maximum over the frames and bins it covers. */
     renderFromStore(st, data, rows, H, iw, start, spp, range, lut) {
-      const { STEP, FLOOR } = AA.SPEC_Q, B = st.bins, hop = st.hop, F = st.F, len = this.doc.length;
-      const qlut = new Uint32Array(256);
-      for (let q = 0; q < 256; q++) { let ci = q ? Math.round((q * STEP + FLOOR + range) / range * 255) : 0; qlut[q] = lut[ci < 0 ? 0 : ci > 255 ? 255 : ci]; }
+      const B = st.bins, hop = st.hop, F = st.F, len = this.doc.length, qlut = this.qlut(range, lut);
       const px = new Uint32Array(iw * H), colMax = new Uint8Array(B);
       for (let col = 0; col < iw; col++) {
         const s0 = start + col * spp, s1 = s0 + spp;
@@ -536,29 +544,62 @@
       return px;
     }
 
-    /** Lanes drawn from the whole-file spectrogram: one picture per lane (three pages wide while following). */
+    /** Lanes drawn from the whole-file spectrogram: one picture per lane (three pages wide while following).
+        Drawn in the spectrogram workers from a copy reduced to the lane's pixel rows (see storeView), on the page
+        only if there are no workers. */
     async computeSpec() {
-      const gen = ++this.specGen;
       const lanes = (this._lanes || []).filter(l => l.type === 'spec' && this.storeFor(l));
       if (!lanes.length) return;
-      const cw = Math.round(this.contentW()), start = this.start, spp = this.spp;
+      const cw = Math.round(this.contentW()), start = this.start, spp = this.spp, d = this.doc;
       const iw = this.specAhead() ? cw * 3 : cw;
-      const range = this.spec.range, lut = U.colormap(this.spec.map);
+      const sig = [d && d.id, cw, iw, start, spp].concat(lanes.map(l => this.specKey(l, cw))).join('|');
+      if (this.specBusy && this.specSig === sig) return; // the same pictures are being drawn already
+      const gen = ++this.specGen; this.specSig = sig;
+      const range = this.spec.range, lut = U.colormap(this.spec.map), pool = specPool();
       this.specBusy = true;
       try {
-        for (const ln of lanes) {
-          if (gen !== this.specGen) return;
-          const st = this.storeFor(ln); if (!st) continue;
+        await Promise.all(lanes.map(async (ln) => {
+          const st = this.storeFor(ln); if (!st) return;
           const key = this.specKey(ln, cw), cached = this.specCache.get(ln.ch);
-          if (cached && !cached.stale && cached.key === key && cached.start === start && cached.spp === spp && cached.canvas.width >= iw) continue;
-          const H = ln.h, cv = document.createElement('canvas'); cv.width = iw; cv.height = H;
-          const px = this.renderFromStore(st, st.ch[ln.ch].data, this.laneRows(ln), H, iw, start, spp, range, lut);
+          if (cached && !cached.stale && cached.key === key && cached.start === start && cached.spp === spp && cached.canvas.width >= iw) return;
+          const H = ln.h, rows = this.laneRows(ln);
+          let px = null;
+          if (pool) { try { px = await this.storeView(pool, st, ln, rows, { start, spp, iw, hop: st.hop, len: d.length, qlut: this.qlut(range, lut) }); } catch (e) { console.warn('Spektrogramm:', e); } }
+          if (!px) px = this.renderFromStore(st, st.ch[ln.ch].data, rows, H, iw, start, spp, range, lut);
+          if (gen !== this.specGen || this.doc !== d) return;
+          const cv = document.createElement('canvas'); cv.width = iw; cv.height = H;
           cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), iw, H), 0, 0);
           // the new picture replaces the old one only when it is complete (no flicker)
-          this.specCache.set(ln.ch, { key, start, spp, canvas: cv });
+          this.specCache.set(ln.ch, { key, base: this.specBase(ln), start, spp, canvas: cv });
           this.dirty.main = true; this.invalidate('main');
-        }
+        }));
       } finally { if (gen === this.specGen) this.specBusy = false; }
+    }
+    qlut(range, lut) {
+      const { STEP, FLOOR } = AA.SPEC_Q, qlut = new Uint32Array(256);
+      for (let q = 0; q < 256; q++) { let ci = q ? Math.round((q * STEP + FLOOR + range) / range * 255) : 0; qlut[q] = lut[ci < 0 ? 0 : ci > 255 ? 255 : ci]; }
+      return qlut;
+    }
+    /** Picture of a lane from the whole-file spectrogram, drawn in a worker. The worker keeps a copy of the channel's
+        spectrogram reduced to the lane's pixel rows (made once per lane height and scale), so zooming, scrolling and
+        width changes only cost the drawing itself, away from the page. */
+    async storeView(pool, st, ln, rows, v) {
+      st.uid = st.uid || ++storeUid;
+      st.views = st.views || new Map();
+      const key = [st.uid, ln.ch, ln.h, this.spec.scale].join('|');
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let e = st.views.get(key);
+        if (!e) {
+          const k = (st.views.size + ln.ch) % pool.size, data = st.ch[ln.ch].data.slice();
+          e = { k, ready: pool.run({ type: 'reduce', key, data, F: st.F, B: st.bins, rows, H: ln.h }, [data.buffer], k) };
+          st.views.set(key, e);
+          e.ready.catch(() => st.views.delete(key));
+        }
+        await e.ready;
+        try { return await pool.run(Object.assign({ type: 'view', key }, v), [], e.k); }
+        catch (err) { if (!/NOVIEW/.test(err.message)) throw err; st.views.delete(key); } // dropped by the worker: once more
+      }
+      return null;
     }
 
     /** Level in dB at frequency f near sample s for hover readout. */
@@ -751,7 +792,7 @@
       const h = this.cvMain.clientHeight;
       if (dv.k === 'film') this.filmH = Math.max(40, Math.min(h - 60, h - p.y));
       else { const audioH = dv.film ? dv.film.y : h; this.waveShare = Math.max(0.08, Math.min(0.92, p.y / audioH)); }
-      this.specCache.clear(); this.invalidate();
+      this.resizedAt = performance.now(); this.specStale(); this.invalidate();
     }
 
     _bind() {

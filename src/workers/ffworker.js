@@ -35,6 +35,15 @@ self.onmessage = async ({ data: { id, type, data } }) => {
       res = true;
     }
     else if (type === 'read') { res = core.FS.readFile(data.path); }
+    else if (type === 'readPlanar') { // decoded f32le samples, split into channels here (keeps the page free)
+      const raw = core.FS.readFile(data.path), nch = data.channels, n = Math.floor(raw.byteLength / 4 / nch);
+      const f = new Float32Array(raw.buffer, raw.byteOffset, n * nch);
+      const ch = []; for (let c = 0; c < nch; c++) ch.push(new Float32Array(n));
+      if (nch === 1) ch[0].set(f);
+      else if (nch === 2) { const a = ch[0], b = ch[1]; for (let i = 0, j = 0; i < n; i++, j += 2) { a[i] = f[j]; b[i] = f[j + 1]; } }
+      else for (let i = 0, j = 0; i < n; i++) for (let c = 0; c < nch; c++) ch[c][i] = f[j++];
+      self.postMessage({ id, type, data: ch }, ch.map(x => x.buffer)); return;
+    }
     else if (type === 'unlink') { core.FS.unlink(data.path); res = true; }
     else if (type === 'write') { const d = data.path.slice(0, data.path.lastIndexOf('/')); if (d) try { core.FS.mkdir(d); } catch (e) {} core.FS.writeFile(data.path, data.data); res = true; }
     self.postMessage({ id, type, data: res }, res instanceof Uint8Array ? [res.buffer] : []);
