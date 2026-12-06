@@ -57,6 +57,8 @@
 
   function renderList() {
     const el = $('flist');
+    // folded list: at most 8 characters; long names keep start and end ("avsy…p25"), so files that only differ at the end stay apart
+    const shortName = (n) => { const b = n.replace(/\.[^.]+$/, ''), c = [...b]; return c.length <= 8 ? b : c.slice(0, 4).join('') + '…' + c.slice(-3).join(''); };
     el.innerHTML = app.docs.map(d => {
       const isVideo = d.probe && d.probe.streams && d.probe.streams.some(s => s.codec_type === 'video' && !(s.disposition && s.disposition.attached_pic));
       const sub1 = d.error ? '<span class="bad">' + U.esc(d.error.split('\n')[0]) + '</span>' : d.summary ? U.esc(d.summary) : U.esc(t(d.status));
@@ -65,7 +67,7 @@
       const busy = d.status !== 'bereit' && !d.error;
       return `<div class="fi ${app.cur === d ? 'on' : ''}" role="option" tabindex="0" aria-selected="${app.cur === d}" data-id="${d.id}">
         <span class="ic"><svg class="i"><use href="#${isVideo ? 'i-film' : 'i-note'}"/></svg></span>
-        <span class="nm" title="${U.esc(d.name)}">${U.esc(d.name)}</span><span class="short">${U.esc(d.name.replace(/\.[^.]+$/, '').slice(0, 8))}</span>
+        <span class="nm" title="${U.esc(d.name)}">${U.esc(d.name)}</span><span class="short">${U.esc(shortName(d.name))}</span>
         <button class="b x" data-close="${d.id}" title="${U.esc(t('Schließen'))}" aria-label="${U.esc(t('Datei schließen'))}"><svg class="i"><use href="#i-x"/></svg></button>
         <span class="sub">${sub1}</span><span class="sub">${sub2}</span>
         ${busy ? `<span class="bar"><i style="width:${Math.round(d.progress * 100)}%"></i></span>` : ''}

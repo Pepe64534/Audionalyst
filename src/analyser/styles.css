@@ -138,6 +138,13 @@ body.dragging .drop,body.dragging .stage{outline:3px solid var(--wave);outline-o
 .fi .short{display:none}
 .lc .fi .short{display:block;font:600 10.5px var(--mono);color:var(--ink2);max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lc .fi.on .short{color:var(--ink)}
+/* folded: every file is the same rounded tile (normal, hover and selected only differ in colour) */
+[data-view=analyser] .main.lc .files .fi{width:56px;margin:3px auto;padding:7px 0 6px;gap:3px;border-left:0;border-radius:8px;box-sizing:border-box;position:relative;transform:none}
+[data-view=analyser] .main.lc .files .fi.on{margin:3px auto;background:var(--btnActive)}
+[data-view=analyser] .main.lc .files .fi.on::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;background:var(--wave)}
+[data-view=analyser] .main.lc .files .fi .ic svg{width:26px;height:26px}
+[data-view=analyser] .main.lc .files .fi .short{max-width:52px;font-size:10px;text-overflow:clip}
+[data-view=analyser] .main.lc .files .fi .bar{width:40px}
 .ftip{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--edge,var(--line));border-radius:8px;padding:7px 10px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px;max-width:380px;pointer-events:none}
 .ftip b{display:block;margin-bottom:2px;word-break:break-all}.ftip span{display:block;color:var(--ink2);font-size:12px}
 .rc .side>*{display:none}
