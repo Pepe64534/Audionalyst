@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-# Audionalyst 2.0
+# Audionalyst 2.1
 
 Eine Sammlung von Werkzeugen zum Messen und Testen von Audio und Video, die komplett im Browser läuft,
 auch **ganz ohne Internet**. Dateien verlassen den Rechner nicht.
@@ -27,6 +27,18 @@ Darunter liegt die kleine Kachel **Dolby Atmos & DTS:X**.
 Sprache (Deutsch, Englisch, Automatisch) und Theme gelten für die ganze Suite und werden im Browser gespeichert.
 Auf breiten Bildschirmen füllt die Startseite das Fenster: Die großen Kacheln wachsen und schrumpfen mit der
 Fensterhöhe, ihre Bilder werden dabei in der passenden Größe neu gezeichnet.
+
+### Neu in 2.1
+
+- **Schneller:** Die Analyse nutzt alle Prozessorkerne. Eine 10-minütige WAV-Datei ist in gut 3 statt 29 Sekunden
+  fertig. Die Messwerte bleiben dabei bitgenau gleich. Das Spektrogramm wird im Hintergrund berechnet.
+- **Neues Design mit mehr Tiefe:** plastische Knöpfe, Kacheln und Leisten mit Licht und Schatten und dezente
+  Hover-Effekte.
+- **Flüssige Seitenleisten:** Ein- und Ausklappen läuft über die Grafikkarte und ruckelt auch auf älteren Laptops
+  nicht mehr. Eingeklappt zeigen beide Leisten einheitliche Kacheln, und lange Dateinamen werden mit Anfang und Ende
+  gekürzt („avs…p25“).
+- **Aufgeräumt:** In den Info-Tabellen beginnen die Werte in allen Abschnitten auf derselben Linie. Die Startseite
+  hat breitere Kacheln, und bei Videos mit Ton ist die Bildleiste anfangs ausgeblendet.
 
 ### Neu in 2.0
 
