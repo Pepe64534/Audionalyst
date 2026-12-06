@@ -1,6 +1,6 @@
 {
   "name": "audionalyst",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Audio-Analyser im Browser: Wellenform, Spektrum, Spektrogramm, Codec/Container-Infos, Lautheit (LUFS), True Peak, Clipping",
   "license": "GPL-3.0-or-later",
   "private": true,
