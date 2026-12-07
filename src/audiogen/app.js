@@ -58,14 +58,16 @@ function aValidate(c) {
     else if (c.freq > cd.lfeMax) errs.push(T(`Der LFE-Kanal überträgt bei ${cd.label.split(' –')[0]} nur bis ${cd.lfeMax} Hz. Bei ${c.freq} Hz käme dort kein Ton an.`, `With ${cd.label.split(' –')[0]} the LFE channel only carries up to ${cd.lfeMax} Hz. At ${c.freq} Hz no tone would arrive there.`));
   }
   if (c.out === 'm2ts') {
-    if (c.codec === 'pcm') chk([48000, 96000].includes(c.SR), T('PCM in M2TS (Blu-ray) erlaubt nur 48 oder 96 kHz.', 'PCM in M2TS (Blu-ray) only allows 48 or 96 kHz.'));
-    else chk(c.SR === 48000 || c.codec === 'truehd' && c.SR === 96000, T('In M2TS (Blu-ray) bitte 48 kHz verwenden.', 'Please use 48 kHz in M2TS (Blu-ray).'));
+    if (c.codec === 'pcm' || c.codec === 'truehd') chk([48000, 96000, 192000].includes(c.SR), T(`${cd.label.split(' –')[0]} in M2TS (Blu-ray) erlaubt nur 48, 96 oder 192 kHz.`, `${cd.label.split(' –')[0]} in M2TS (Blu-ray) only allows 48, 96 or 192 kHz.`));
+    else chk(c.SR === 48000, T('In M2TS (Blu-ray) bitte 48 kHz verwenden.', 'Please use 48 kHz in M2TS (Blu-ray).'));
+    if (c.codec === 'pcm' && c.SR === 192000 && c.lay === '7.1') errs.push(T('PCM mit 192 kHz in M2TS: Blu-ray erlaubt höchstens 6 Kanäle (5.1). Für 7.1 bitte 96 kHz, MKV oder WAV verwenden.', 'PCM at 192 kHz in M2TS: Blu-ray allows at most 6 channels (5.1). For 7.1 please use 96 kHz, MKV or WAV.'));
   }
   if (c.out === 'm2ts' && c.codec === 'pcm' && c.lay === '7.1' && c.br === '24') errs.push(T('PCM 24 Bit mit 7.1 in M2TS: FFmpeg erzeugt hier nachweislich fehlerhafte Daten. Bitte 16 Bit, MKV oder WAV verwenden.', 'PCM 24 bit with 7.1 in M2TS: FFmpeg demonstrably produces corrupt data here. Please use 16 bit, MKV or WAV.'));
   if (c.out === 'm2ts' && c.codec === 'pcm' && c.br === '24' && c.lay !== '7.1') warns.push(M2TS24());
   if (c.out === 'm2ts' && c.codec === 'pcm' && c.lay === 'mono') warns.push(T('Mono-PCM in M2TS ist ungewöhnlich; manche Player erwarten mindestens Stereo.', 'Mono PCM in M2TS is unusual; some players expect at least stereo.'));
   const raw = Math.round(c.dur * c.SR) * L.ch.length * 4;
   if (raw > MAX_RAW) errs.push(T(`Zu lang für den Browser-Speicher. Bei ${L.label} und ${nf(c.SR / 1000, c.SR % 1000 ? 1 : 0)} kHz maximal ${Math.floor(MAX_RAW / (c.SR * L.ch.length * 4))} s.`, `Too long for browser memory. With ${L.label} at ${nf(c.SR / 1000, c.SR % 1000 ? 1 : 0)} kHz at most ${Math.floor(MAX_RAW / (c.SR * L.ch.length * 4))} s.`));
+  if (c.out !== 'file' && (c.SR > 96000 || c.SR === 88200)) warns.push(T(`${nf(c.SR / 1000, c.SR % 1000 ? 1 : 0)} kHz: Die Datei wird hier vollständig geprüft. Nicht jeder Player, Fernseher und jede Soundbar nimmt diese Abtastrate an; manche rechnen sie auf 48 kHz um. Vorher am Gerät testen.`, `${nf(c.SR / 1000, c.SR % 1000 ? 1 : 0)} kHz: the file is fully checked here. Not every player, TV and soundbar accepts this sample rate; some convert it to 48 kHz. Test on your device first.`));
   if (cd.warn) warns.push(cd.warn);
   if (!cd.lossless && c.codec !== 'mp3') warns.push(T('Verlustbehafteter Codec: Pegel werden mit ±0,5 dB Toleranz geprüft.', 'Lossy codec: levels are checked with ±0.5 dB tolerance.'));
   if (c.sig === 'beeps') flValidate(c, errs, warns, c.lvl, c.freq);
@@ -372,7 +374,7 @@ async function verifyAudio(job, rows, prog, say, tolL) {
       const g = G(ch); const res = [];
       for (const q of [0.1, 0.5, 0.9]) {
         const t = q * e.T, fExp = e.f1 * Math.pow(e.f2 / e.f1, q), a = e.pre + Math.round(t * SR);
-        const len = Math.max(256, Math.round(Math.min(0.05, 20 / fExp) * SR)), fm = estFreq(g, a - len / 2, len, SR);
+        const len = Math.max(256, Math.round(Math.min(0.05, 20 / fExp) * SR)), fm = estFreq(g, a - (len >> 1), len, SR);
         res.push({ fExp, fm, ok: Math.abs(fm - fExp) / fExp < 0.03 });
       }
       row(rows, res.every(r => r.ok) ? 'ok' : 'bad', () => `${nm(ch)}: ${T('Sweep-Frequenz bei 10/50/90 %', 'Sweep frequency at 10/50/90 %')}`, () => res.map(r => `${nf(r.fm, 0)} (${nf(r.fExp, 0)})`).join(' · ') + ' Hz');
