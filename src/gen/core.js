@@ -49,9 +49,9 @@ const chName = n => (CH_LONG[n] ? `${T(...CH_LONG[n])} (${n})` : n);
 const kb = a => a.map(v => ({ v: String(v), l: v + ' kbit/s' }));
 const BITS = () => [{ v: '16', l: T('16 Bit', '16 bit') }, { v: '24', l: T('24 Bit', '24 bit') }];
 const CODECS = {
-  pcm:    { get label() { return T('PCM (unkomprimiert)', 'PCM (uncompressed)'); }, lossless: true, D: 0, rates: [44100, 48000, 96000], lays: ['mono', 'stereo', '5.1', '7.1'],
+  pcm:    { get label() { return T('PCM (unkomprimiert)', 'PCM (uncompressed)'); }, lossless: true, D: 0, rates: [44100, 48000, 88200, 96000, 192000], lays: ['mono', 'stereo', '5.1', '7.1'],
             get opts() { return BITS(); }, def: () => '24', ff: 'pcm', ext: 'wav' },
-  flac:   { get label() { return T('FLAC (verlustfrei)', 'FLAC (lossless)'); }, lossless: true, D: 0, rates: [44100, 48000, 96000], lays: ['mono', 'stereo', '5.1', '7.1'],
+  flac:   { get label() { return T('FLAC (verlustfrei)', 'FLAC (lossless)'); }, lossless: true, D: 0, rates: [44100, 48000, 88200, 96000, 192000], lays: ['mono', 'stereo', '5.1', '7.1'],
             get opts() { return BITS(); }, def: () => '24', ext: 'flac', audioOnly: true },
   ac3:    { label: 'Dolby Digital (AC-3)', enc: 'ac3', es: 'ac3', ext: 'ac3', D: 256, rates: [44100, 48000], lays: ['mono', 'stereo', '5.1'],
             opts: kb([96, 192, 256, 384, 448, 640]), def: l => (l === '5.1' ? '640' : l === 'stereo' ? '448' : '192'), codecName: 'ac3', lfeMax: 120 },
@@ -61,7 +61,7 @@ const CODECS = {
             opts: [{ v: '768', l: '768 kbit/s' }, { v: '1536', l: '1536 kbit/s' }], def: () => '1536', codecName: 'dts', lfeMax: 120,
             get warn() { return T('DTS: Der FFmpeg-Encoder gilt als experimentell. Die Datei wird hier exakt geprüft, ob jeder AV-Receiver sie annimmt, ist aber nicht garantiert. Bei 5.1 entsteht leises tieffrequentes Übersprechen (ca. −42 dBFS) im LFE-Kanal.',
               'DTS: The FFmpeg encoder is considered experimental. The file is checked exactly here, but whether every AV receiver accepts it is not guaranteed. With 5.1 there is faint low-frequency crosstalk (approx. −42 dBFS) into the LFE channel.'); } },
-  truehd: { get label() { return T('Dolby TrueHD – experimentell', 'Dolby TrueHD – experimental'); }, enc: 'truehd', strict: true, es: 'truehd', ext: 'thd', D: 0, lossless: true, rates: [44100, 48000, 96000], lays: ['stereo', '5.1'],
+  truehd: { get label() { return T('Dolby TrueHD – experimentell', 'Dolby TrueHD – experimental'); }, enc: 'truehd', strict: true, es: 'truehd', ext: 'thd', D: 0, lossless: true, rates: [44100, 48000, 88200, 96000, 192000], lays: ['stereo', '5.1'],
             get opts() { return [{ v: 'x', l: T('verlustfrei', 'lossless') }]; }, def: () => 'x', codecName: 'truehd',
             get warn() { return T('TrueHD: Der FFmpeg-Encoder gilt als experimentell und erzeugt keinen AC-3-Kern wie echte Blu-rays. Viele Player/Receiver spielen das nicht ab. Ergebnis vorher am Gerät testen.',
               'TrueHD: The FFmpeg encoder is considered experimental and does not produce an AC-3 core like real Blu-rays. Many players/receivers will not play it. Test on your device first.'); } },
