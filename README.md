@@ -275,9 +275,21 @@ npm test
 
 ## Lizenz
 
+Copyright (C) 2026 Pepe64534
+
 Audionalyst steht unter der GPL-3.0 oder später (siehe [`LICENSE`](LICENSE)). Es enthält ffmpeg.wasm
 (`@ffmpeg/core`, GPL-2.0 oder später) mit FFmpeg und weiteren Bibliotheken, die Schriften IBM Plex
 (SIL Open Font License) und DejaVu Sans Mono (Bitstream-Vera-/DejaVu-Lizenz). Die Schrift in Haralds Sprechblase
 oben (Caveat, SIL Open Font License) steckt nur als Umriss in den Bildern.
 Alle Lizenztexte, Versionen und die Fundstellen des Quelltexts stehen in
 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+
+### Haftungsausschluss und Marken
+
+Audionalyst wird ohne jede Gewähr bereitgestellt, so wie es ist. Die Messwerte sind keine zertifizierte Messung und
+ersetzen kein geprüftes Messgerät. Die Haftung ist im Rahmen der GPL ausgeschlossen (Abschnitte 15 und 16).
+
+Dolby, Dolby Atmos, DTS, DTS:X, Apple ProRes und weitere genannte Namen sind Marken ihrer jeweiligen Inhaber.
+Sie werden nur beschreibend verwendet, um Dateiformate zu benennen. Audionalyst ist nicht mit diesen Firmen
+verbunden und wird von ihnen weder unterstützt noch empfohlen. Für einige Codecs (zum Beispiel H.264, H.265,
+AC-3, DTS) können in manchen Ländern Patente gelten. Wer die Software nutzt oder weitergibt, prüft das selbst.
