@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-# Audionalyst 2.1
+# Audionalyst 2.2
 
 Eine Sammlung von Werkzeugen zum Messen und Testen von Audio und Video, die komplett im Browser läuft,
 auch **ganz ohne Internet**. Dateien verlassen den Rechner nicht.
@@ -27,6 +27,14 @@ Darunter liegt die kleine Kachel **Dolby Atmos & DTS:X**.
 Sprache (Deutsch, Englisch, Automatisch) und Theme gelten für die ganze Suite und werden im Browser gespeichert.
 Auf breiten Bildschirmen füllt die Startseite das Fenster: Die großen Kacheln wachsen und schrumpfen mit der
 Fensterhöhe, ihre Bilder werden dabei in der passenden Größe neu gezeichnet.
+
+### Neu in 2.2
+
+- **Audiogenerator mit 88,2 und 192 kHz:** PCM, FLAC und TrueHD gibt es jetzt mit 44,1, 48, 88,2, 96 und
+  192 kHz. In M2TS gehen PCM und TrueHD mit 48, 96 oder 192 kHz (PCM mit 192 kHz bis 5.1).
+- **Korrektur:** Die Sweep-Prüfung liefert bei manchen Kombinationen (z. B. Mono 44,1 kHz) keinen leeren Wert mehr.
+- **Lizenzen:** Die Lizenztexte aller eingebauten Bibliotheken und Schriften stehen in
+  [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) und sind auch in `audionalyst.html` eingebettet.
 
 ### Neu in 2.1
 
@@ -267,6 +275,9 @@ npm test
 
 ## Lizenz
 
-GPL-3.0. ffmpeg.wasm (`@ffmpeg/core`) steht ebenfalls unter GPL. Die Schrift IBM Plex steht unter der SIL Open Font License,
-DejaVu Sans Mono (Infotafel im Video) unter der freien Bitstream-Vera-/DejaVu-Lizenz.
-Die Schrift in Haralds Sprechblase oben (Caveat) steht unter der SIL Open Font License.
+Audionalyst steht unter der GPL-3.0 oder später (siehe [`LICENSE`](LICENSE)). Es enthält ffmpeg.wasm
+(`@ffmpeg/core`, GPL-2.0 oder später) mit FFmpeg und weiteren Bibliotheken, die Schriften IBM Plex
+(SIL Open Font License) und DejaVu Sans Mono (Bitstream-Vera-/DejaVu-Lizenz). Die Schrift in Haralds Sprechblase
+oben (Caveat, SIL Open Font License) steckt nur als Umriss in den Bildern.
+Alle Lizenztexte, Versionen und die Fundstellen des Quelltexts stehen in
+[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

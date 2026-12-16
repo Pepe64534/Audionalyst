@@ -39,7 +39,10 @@ let html = src('suite/index.html')
   .replace('/*@@CSS@@*/', () => css)
   .replace(/<!--@@VIEW:(\w+)@@-->/g, (m, id) => src(VIEWS[id]))
   .replace('/*@@JS@@*/', () => js)
-  .replace('@@VERSION@@', () => JSON.parse(fs.readFileSync('package.json', 'utf8')).version.replace(/\.0$/, ''));
+  .replace('@@VERSION@@', () => JSON.parse(fs.readFileSync('package.json', 'utf8')).version.replace(/\.0$/, ''))
+  // third-party license texts travel with the single file (GPL/BSD/OFL notices)
+  .replace('</head>', () => `<script type="text/plain" id="third-party-licenses">\n${fs.readFileSync('THIRD_PARTY_LICENSES.md', 'utf8')}</script>\n</head>`);
+if (/<\/script/i.test(fs.readFileSync('THIRD_PARTY_LICENSES.md', 'utf8'))) throw new Error('THIRD_PARTY_LICENSES.md contains </script');
 const worker = WORKER.map(f => src(f)).join('\n');
 const ffworker = src('workers/ffworker.js');
 const specWorker = SPEC_WORKER.map(f => src(f)).join('\n');
